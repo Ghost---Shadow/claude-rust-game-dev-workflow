@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `package.py` starts Wine without `TMPDIR`. With it set, Wine 9 on Ubuntu 24.04 crashed at the start, so the smoke test was never run there.
+
 ## 0.1.0
 
 Ported from claude-unity-gamedev-workflow 0.8.0, for Rust games with an in-house, code-first engine.

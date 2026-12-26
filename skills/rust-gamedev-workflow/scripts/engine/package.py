@@ -18,7 +18,7 @@ Settings (environment, else kit.config.json):
   KIT_PACKAGE_SMOKE_ARGS  arguments for a run that exits by itself, e.g. "--version" or "shot --view x --out s.png"
   KIT_PACKAGE_SMOKE_TIMEOUT_S  default 120
 On Windows with the MSVC toolchain add `-C target-feature=+crt-static` (.cargo/config.toml), or the exe needs
-vcruntime140.dll, which Windows does not ship. Needs: Python 3.8+, cargo, git; for windows-gnu on Linux the mingw-w64
+vcruntime140.dll, which Windows does not ship. Needs: Python 3.9+, cargo, git; for windows-gnu on Linux the mingw-w64
 linker and `rustup target add x86_64-pc-windows-gnu`.
 """
 import argparse
@@ -98,30 +98,38 @@ def version_of(root, binary):
     raise PackageError("no package of the workspace has a binary named %s" % binary)
 
 
+def wine_env():
+    """Our environment without TMPDIR: with it set, Wine 9 on Ubuntu 24.04 dies at the start, even for hello world
+    ("free(): invalid pointer")."""
+    env = {k: v for k, v in os.environ.items() if k != "TMPDIR"}
+    env.setdefault("WINEDEBUG", "-all")
+    return env
+
+
 def smoke(exe, target, args, folder):
     """A line saying what the smoke run showed; raises when it failed."""
     if not args:
         return "smoke NOT CHECKED (KIT_PACKAGE_SMOKE_ARGS unset)"
     windows = "windows" in target
+    env = dict(os.environ)
     if windows and os.name != "nt":
         wine = shutil.which("wine64") or shutil.which("wine")
         if not wine:
             return "smoke NOT CHECKED (no Wine)"
         try:  # a Wine that cannot start at all says nothing about the game
             probe = subprocess.run([wine, "cmd", "/c", "exit", "0"], capture_output=True, text=True, errors="replace",
-                                   timeout=120, env=dict(os.environ, WINEDEBUG="-all"))
+                                   timeout=120, env=wine_env())
             broken = "" if probe.returncode == 0 else (probe.stderr.strip().splitlines() or ["exit %d" % probe.returncode])[-1]
         except (subprocess.TimeoutExpired, OSError) as e:
             broken = str(e)
         if broken:
             return "smoke NOT CHECKED (Wine does not start on this machine: %s)" % broken[:120]
+        env = wine_env()
         cmd, how = [wine, exe] + args, "under Wine (not Windows: graphics, input and sound still need the real thing)"
     elif windows == (os.name == "nt"):
         cmd, how = [exe] + args, "on this machine"
     else:
         return "smoke NOT CHECKED (cannot run a %s binary here)" % target
-    env = dict(os.environ)
-    env.setdefault("WINEDEBUG", "-all")
     try:
         r = subprocess.run(cmd, cwd=folder, env=env, capture_output=True, text=True, errors="replace",
                            timeout=kitconfig.get_int("KIT_PACKAGE_SMOKE_TIMEOUT_S", 120))
