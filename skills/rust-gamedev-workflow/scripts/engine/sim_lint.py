@@ -37,6 +37,7 @@ while _d and not os.path.isfile(os.path.join(_d, "kitconfig.py")) and _d != os.p
     _d = os.path.dirname(_d)
 sys.path.insert(0, _d)
 import kitconfig  # noqa: E402
+from rustlex import blank_out, test_lines  # noqa: E402
 
 DEFAULT_RULES = "deps;unsafe;float;hash;clock;thread;panic"
 EXCUSE = re.compile(r"//\s*sim-ok\s*:\s*\S")
@@ -52,84 +53,6 @@ RULES = {  # name -> [(pattern, what to say, also in tests)]
     "panic": [(r"\.(unwrap|expect)\s*\(", "unwrap/expect outside tests: handle the case", False),
               (r"\b(panic|unreachable|todo|unimplemented)!", "a panic outside tests takes the game down", False)],
 }
-
-
-def blank_out(text):
-    """The source with comments and the insides of string and char literals turned to spaces (newlines kept), so that
-    no rule fires on prose."""
-    out = list(text)
-    i, n = 0, len(text)
-
-    def wipe(a, b):
-        for k in range(a, min(b, n)):
-            if out[k] != "\n":
-                out[k] = " "
-
-    while i < n:
-        c = text[i]
-        if text.startswith("//", i):
-            j = text.find("\n", i)
-            j = n if j < 0 else j
-            wipe(i, j)
-            i = j
-        elif text.startswith("/*", i):
-            depth, j = 1, i + 2
-            while j < n and depth:
-                if text.startswith("/*", j):
-                    depth, j = depth + 1, j + 2
-                elif text.startswith("*/", j):
-                    depth, j = depth - 1, j + 2
-                else:
-                    j += 1
-            wipe(i, j)
-            i = j
-        elif c == "r" and re.match(r'r#*"', text[i:i + 12]) and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")
-                                                               or (text[i - 1] in "bc")):
-            hashes = len(re.match(r'r(#*)"', text[i:]).group(1))
-            start = i + 2 + hashes
-            j = text.find('"' + "#" * hashes, start)
-            j = n if j < 0 else j
-            wipe(start, j)
-            i = j + 1 + hashes
-        elif c == '"':
-            j = i + 1
-            while j < n and text[j] != '"':
-                j += 2 if text[j] == "\\" else 1
-            wipe(i + 1, j)
-            i = j + 1
-        elif c == "'":
-            m = re.match(r"'(\\[^']+|[^'\\\n])'", text[i:i + 14])
-            if m:
-                wipe(i + 1, i + len(m.group(0)) - 1)
-                i += len(m.group(0))
-            else:  # a lifetime
-                i += 1
-        else:
-            i += 1
-    return "".join(out)
-
-
-def test_lines(code_lines):
-    """The line numbers (from 0) inside an item marked #[test] or #[cfg(test)]."""
-    inside, pending, depth, until = set(), False, 0, []
-    for no, line in enumerate(code_lines):
-        if re.search(r"#\s*\[\s*(test\b|cfg\s*\(\s*test\s*\))", line):
-            pending = True
-        if pending or until:
-            inside.add(no)
-        for ch in line:
-            if ch == "{":
-                if pending:
-                    until.append(depth)
-                    pending = False
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                if until and depth == until[-1]:
-                    until.pop()
-            elif ch == ";" and pending and depth >= 0 and not until:
-                pending = False  # `#[cfg(test)] mod tests;` or a `use`
-    return inside
 
 
 def lint_source(path, text, rules, deny):

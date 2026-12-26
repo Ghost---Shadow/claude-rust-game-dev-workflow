@@ -220,6 +220,12 @@ def target_dir(env=None):
     return env
 
 
+def models_dir(start=None):
+    """KIT_MODELS_DIR (from the repo root), else <repo>/assets: where the Blender tools look for models."""
+    root = repo_root(start)
+    return os.path.normpath(os.path.join(root, get("KIT_MODELS_DIR", "assets")))
+
+
 def blender_exe():
     """KIT_BLENDER_EXE, else `blender` on PATH, else Blender's usual Windows install path (a launcher then fails loudly if absent)."""
     return (get("KIT_BLENDER_EXE") or shutil.which("blender")
