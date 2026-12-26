@@ -1,0 +1,18 @@
+{
+ "_about": "EXAMPLE of the picture-review tier's fixed views (docs/process/picture-review.md). Replace the groups with your own places. Each view is shot by tools/engine/shot.py and read by the picture-reviewer agent. A view has a `camera` (x,y,z,yaw,pitch[,fov]: yaw 0 looks along +z, pitch positive looks down) or a `view` name the game knows, and optionally `state`, `time`, `hud`. Keep view names stable, as each run is compared with the last one by name.",
+ "groups": {
+  "example_aerials": {
+   "look_for": "From straight above: anything overlapping (a machine in a wall, a part through a table), anything floating or sunk, pink or black materials, missing textures, the room not fully in frame.",
+   "views": [
+    {"name": "example_aerial", "camera": "0,20,0,0,90"}
+   ]
+  },
+  "example_workplaces": {
+   "look_for": "At eye height at each workplace: anything floating, sunk or through something else; pink or black materials; missing textures; seams; highlights burnt out to white; a surface that lost its roughness and reads as plastic.",
+   "views": [
+    {"name": "example_workbench", "camera": "2,1.7,-1.5,-20,15"},
+    {"name": "lineup-materials", "view": "lineup-materials"}
+   ]
+  }
+ }
+}

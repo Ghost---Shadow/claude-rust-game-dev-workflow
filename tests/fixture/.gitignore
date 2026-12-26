@@ -1,0 +1,5 @@
+target/
+dist/
+docs/shots/
+docs/human-review/
+Cargo.lock.bak

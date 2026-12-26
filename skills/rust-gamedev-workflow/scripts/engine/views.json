@@ -1,0 +1,8 @@
+{
+ "_about": "Named views for tools/engine/shot.py. Replace these with your own places; keep the names stable, as runs are compared by name. Each view has a `camera` (x,y,z,yaw,pitch[,fov]: yaw 0 looks along +z, pitch positive looks down) or a `view` name the game itself knows; optionally `state` (a save file, from the repo root), `time` and `hud`.",
+ "views": {
+  "example_overview": {"camera": "0,6,-8,0,35"},
+  "example_workbench": {"camera": "2,1.7,-1.5,-20,15,60", "hud": true},
+  "lineup-materials": {"view": "lineup-materials"}
+ }
+}

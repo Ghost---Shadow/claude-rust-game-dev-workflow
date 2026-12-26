@@ -1,0 +1,8 @@
+{
+  "KIT_SHOT_CMD": "cargo run -q -p game -- shot",
+  "KIT_REPLAY_CMD": "cargo run -q -p game -- replay",
+  "KIT_BENCH_CMD": "cargo run -q -p game -- bench",
+  "KIT_GAME_BIN": "game",
+  "KIT_PACKAGE_SMOKE_ARGS": "--version",
+  "KIT_SIM_CRATES": ["crates/sim"]
+}

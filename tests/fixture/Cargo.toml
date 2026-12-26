@@ -1,0 +1,4 @@
+# A tiny game for the kit's own tests: a simulation crate, and a binary that meets the shot, replay and bench contracts.
+[workspace]
+members = ["crates/sim", "crates/game"]
+resolver = "2"
