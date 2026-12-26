@@ -1,0 +1,112 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/hooks/py.sh\" chime_when_idle.py",
+            "timeout": 40,
+            "shell": "bash"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/hooks/py.sh\" chime_when_idle.py --now",
+            "timeout": 30,
+            "shell": "bash"
+          }
+        ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/hooks/py.sh\" checklists.py spawn",
+            "timeout": 20,
+            "shell": "bash"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=$(cat); case \"$d\" in *commit*|*merge*|*shot.py*) printf '%s' \"$d\" | bash \"$CLAUDE_PROJECT_DIR/tools/hooks/py.sh\" checklists.py bash ;; esac; true",
+            "timeout": 20,
+            "shell": "bash"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/hooks/py.sh\" agent_exit_checklist.py",
+            "timeout": 600,
+            "shell": "bash"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/hooks/py.sh\" checklists.py session",
+            "timeout": 20,
+            "shell": "bash"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/hooks/py.sh\" checklists.py agent-start",
+            "timeout": 20,
+            "shell": "bash"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/hooks/py.sh\" checklists.py prompt",
+            "timeout": 20,
+            "shell": "bash"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "for f in \"$CLAUDE_PROJECT_DIR\"/.claude/hook-state/cleanup-*; do [ -e \"$f\" ] && exec bash \"$CLAUDE_PROJECT_DIR/tools/hooks/py.sh\" checklists.py cleanup; break; done; true",
+            "timeout": 20,
+            "shell": "bash"
+          }
+        ]
+      }
+    ]
+  }
+}

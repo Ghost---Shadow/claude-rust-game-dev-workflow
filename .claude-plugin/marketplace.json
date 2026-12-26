@@ -1,0 +1,15 @@
+{
+  "name": "rust-gamedev-workflow",
+  "description": "A Claude Code skill for Rust games with an in-house engine: headless checks, shots and replays, agents, playtests and human review.",
+  "owner": {
+    "name": "Souradeep Nanda"
+  },
+  "plugins": [
+    {
+      "name": "rust-gamedev-workflow",
+      "source": "./",
+      "version": "0.1.0",
+      "description": "Set up and run a Rust game with an in-house engine with Claude Code: headless shots, replays and checks, agents and worktrees, heavy-job locking, playtest and human-review loops, yes/no checklists shown by hooks, coordinator notes kept in the repo."
+    }
+  ]
+}

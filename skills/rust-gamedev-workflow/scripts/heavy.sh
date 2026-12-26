@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Purpose: run ONE heavy command at a time machine-wide (release build, full test run, proof or package build, bake); others wait.
+# Purpose: run ONE heavy command at a time machine-wide (release build, full test run, package build, bake); others wait.
 #   tools/heavy.sh <command...>     waits for enough free memory and the lock, runs the command, frees the lock
 #   tools/heavy.sh --status         who holds the lock, whether that process is alive, and the free memory
 # Memory is waited for BEFORE the lock: a job that holds the lock while it waits for RAM stalls every other job.

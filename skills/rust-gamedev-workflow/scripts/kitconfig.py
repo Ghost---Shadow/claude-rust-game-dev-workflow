@@ -13,7 +13,7 @@ Lookup order for a key such as KIT_SHOT_CMD:
 A list may be written as a JSON list or as one string with ';' between the entries. A command may be a JSON list of
 arguments or one string, split the way a shell splits it (on Windows write paths with forward slashes).
 
-From Python:  import kitconfig;  kitconfig.get("KIT_WORKERS", "2");  kitconfig.get_int("KIT_HEAVY_MIN_FREE_MB", 1500)
+From Python:  import kitconfig;  kitconfig.get("KIT_GAME_BIN");  kitconfig.get_int("KIT_HEAVY_MIN_FREE_MB", 1500)
 A script that lives in a sub-folder walks up to find this module (the few lines in its header).
 """
 import json

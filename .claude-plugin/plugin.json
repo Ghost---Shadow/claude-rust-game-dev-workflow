@@ -1,0 +1,22 @@
+{
+  "name": "rust-gamedev-workflow",
+  "version": "0.1.0",
+  "description": "Set up and run a Rust game with an in-house engine with Claude Code: headless shots, replays and checks, agents and worktrees, heavy-job locking, playtest and human-review loops, yes/no checklists shown by hooks, coordinator notes kept in the repo.",
+  "author": {
+    "name": "Souradeep Nanda"
+  },
+  "homepage": "https://github.com/Ghost---Shadow/claude-rust-game-dev-workflow",
+  "repository": "https://github.com/Ghost---Shadow/claude-rust-game-dev-workflow",
+  "license": "MIT",
+  "keywords": [
+    "rust",
+    "gamedev",
+    "wgpu",
+    "game-engine",
+    "workflow",
+    "agents",
+    "testing",
+    "screenshots",
+    "claude-code"
+  ]
+}

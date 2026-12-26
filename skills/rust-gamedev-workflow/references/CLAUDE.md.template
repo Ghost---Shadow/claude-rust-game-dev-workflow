@@ -1,0 +1,84 @@
+# {{PROJECT}}: how Claude works here
+
+*From the rust-gamedev-workflow kit. Fill the `{{...}}` slots, delete what doesn't apply. Each rule's reason is in `references/coordinator-seeds.md` (installed as `docs/process/coordinator/`); the detail is in the kit's other references. Keep this file short: it is read every session. Numbers below are defaults; the user may change any of them.*
+
+## Working style
+- **New standing rules go into the process, never private memory:** the matching checklist in `docs/process/checklists/`, `docs/agents/common-knowledge-and-mistakes.md` (or an area's `knowledge.md`) if agents need it, else `docs/process/coordinator/`. Agents, other sessions and the user can read those. At each session start the hook shows the coordinator's index and the session-start checklist; go down the checklist of every moment (merge, spawn, commit, wrap-up).
+- Decide and go. No closing questions, no ask-buttons. List what you assumed afterwards, so the user can overrule it.
+- Ask only for what is the user's alone: money, legal, a choice between their own designs, anything only they can play-test.
+- "Keep going" means down `todo.md` in order until it is done or only the user can unblock it. Never end a turn on a go-ahead for routine work.
+- Never stop to wait on a long run. Start it in the background, pick the next box in the same turn, read the result when it lands.
+- Build only what the user named. A feature they did not ask for never goes into the todo, not even as a "Decide".
+- A download, package or paid generation the user's request needs is its own yes. Do it and say so.
+- Estimates are "about N% of the 5-hour limit (Sonnet / Opus)", plus the weekly % when the week is tight. Never "half a day".
+- At 90% of the 5-hour limit or 95% of the weekly one (defaults; the user can change them): agents commit and stop, merge, then build.
+- {{ETAs: ask the user once how to read a time estimate (which days they work) and record the answer in `KIT_WORK_DAY` (the working day(s) of the week); see coordinator-seeds.md "working-days".}}
+
+## Git
+- Commit and push straight on `main` when work is done and checked. Always push after every commit. Docs count as work. {{A session told to work on a given branch: that branch is its `main` (`KIT_MAIN_BRANCH`).}}
+- Stage exact paths. Never `git commit -a`, never `git add -A`, never `git add .`. Check `git status` for strays first.
+- Never `git lfs`. A file over ~100 MB means split or generate it, not LFS.
+- Only reusable scripts (they take arguments, hold no machine paths) go in `tools/`. One-off patches and probes stay in the scratchpad.
+- End every commit message with the Co-Authored-By line the session gives you. Never commit the user's own notes file (`playtest-issues.md`) unless asked.
+- Before any git write after a crash or reboot, check `.git/refs/heads/main` is not NUL bytes.
+
+## Agents and models
+- Sonnet first; sent back once, Sonnet again; sent back twice, the top model at high effort, briefed with every earlier attempt and why it was wrong (no model version numbers in rules). Haiku for playing the game and mechanical, script-checkable work (the `runner`). Pass `model` on every Agent call. At most two builders at once.
+- A wrong result is re-queued until it is right, never just noted.
+- Name each agent `<area>: <task>`. The brief opens with the ticket in the user's own words and adds only what is particular to it: the agent-start hook names the three docs to read (common-knowledge with its rules for every agent, the builder brief, `docs/agents/<area>/knowledge.md`). Never retype the shared rules, never give a clock deadline. Agents find code by grepping `docs/generated/onboarding.md` and `code-index.md`, reading them whole only as a last resort.
+- Failures go back to the agent whose change caused them (`SendMessage`), at once. Reuse agents; do not spawn a new one for follow-up work.
+- Agents work in worktrees on their own branches and never chime. Master merges, runs the heavy jobs and keeps the todo. After a merge, run `python tools/process/worktrees.py --clean --keep <running agents>`.
+- Every agent writes `docs/agents/<area>/knowledge.md` and `docs/onboarding-critiques/<area>-<date>.md` before its report, and answers `docs/process/checklists/agent-wrap-up.md` (every item yes/no) in it. The critiques are triaged at each week start.
+- {{If there is a Blender (or other DCC) session: it gets no agents of any model. Searches go through a script.}}
+- Detail: `references/agents-and-workflow.md`.
+
+## The game is code
+- There is no editor. The game is code and runs headless, so **every claim is checked by running it**: a build, a test, a replay or a picture. "It should work" is not a report.
+- Before every commit: `bash tools/engine/check.sh` ends `CHECK OK` (check, clippy with warnings denied, extra targets, the simulation lint).
+- ONE heavy job (release build, full test run, bake, bench, package) runs at a time: `bash tools/heavy.sh <cmd>`. The `runner` (Haiku) runs a named list of checks, shots and tests under it and reports verbatim.
+- The simulation is deterministic: a change to it passes `python tools/engine/replay.py`. A changed state hash is blessed only when the change was meant.
+- A release for the player is `bash tools/heavy.sh bash tools/engine/package.sh`, and says which commit it is.
+- Detail: `references/engine-workflow.md`.
+
+## Testing
+- A new check is a test of plain logic in the crate that holds the rule. Pull the rule into a function the test can call, with no window or GPU.
+- A test that needs the GPU or the whole game is the exception: smallest world that has it. No disk reads in a logic test unless the files are the subject.
+- `python tools/engine/tests.py` runs the packages the diff touches. The full run (`--all`) is under `tools/heavy.sh`. A skipped or ignored test is NOT CHECKED, not passed.
+- Every test has a wall-clock limit (`--timeout`). Bound waits by ticks or time, not by luck.
+- A fix for something asked before gets a test that fails if it comes back.
+- Never write whole-game smoke tests: the user's playtests are the smoke tests.
+
+## Machine, RAM, SSD
+- Ask the user once what the machine's RAM and disk are, and set the threshold (`KIT_HEAVY_MIN_FREE_MB`). The SSD is often the bottleneck: one heavy job at a time, machine-wide: `bash tools/heavy.sh <cmd>` (waits for free RAM, then the lock).
+- Merge asset batches first, bake once per round. Don't copy `target/` folders; `cargo clean` only by the rules in `references/engine-workflow.md`.
+- If the machine has an integrated GPU, pin shots, benches and Blender to the discrete one. A software rasteriser's timings mean nothing. Offline renders use the user's chosen device only, with no silent CPU fallback.
+- Keep every path short (suggestion: under ~250 characters). A very long path can crash a binary load on some OS or driver setups.
+- Timeout on every command. Never `&` a batch script in a foreground call.
+- Never build or run a full test while the user is playing the game.
+- Detail: `references/machine-and-safety.md`.
+
+## Verification and screenshots
+- A visual fix is not fixed until a picture of it has been looked at, at full size, one at a time. Never judge from a contact sheet or from a one-line description.
+- Shots are the game's own headless renders (`tools/engine/shot.py`), with a fixed camera, seed, time and settle frames; never the whole screen.
+- Placing props live: after placing, shoot each new piece close, from its front, and check which way it faces before calling the room ready.
+- Every merged task gets a before/after pair in `docs/human-review/<date>.md` (`shot.py --pair`). Claude looks at the pair first; a pair that shows the fix did not take goes back, it is not handed over.
+- Picture-review tier: fixed views shot after renderer, material or world changes and before playtest builds, read by a Haiku reviewer.
+
+## Privacy and secrets
+- The user's name never appears in a shipped game, its credits, files or store text. No personal details to outside services.
+- Never print an API key or token. Keys live in environment variables, never in the repo.
+- Never enter or ask for a credit card or payment details. Payments, tax/ID/bank data and store agreements are the user's own steps.
+- Never capture the whole screen. If the user names a tool that must never run (for example one that enumerates printers), obey.
+- Every outside texture, sound or model gets a ledger row (source, licence, date, SHA-256) before it enters the project.
+
+## Art and taste
+- Look, set dressing, UI palette, tone and writing, performance feel and what players asked for are the user's own taste, not kit rules. They live in `docs/art-and-taste.md` (start from `references/art-and-taste.template.md`). Read it before any visual, text or feel work; add a line whenever the user corrects taste.
+
+## Todo and playtests
+- `todo.md` holds only what is next, as `- [ ]` boxes in build order, lowest-hanging fruit first. Tick `[x]` as you go; move ticked work to `todo-done.md` every so often. `todo-later.md` parks big work; `todo-human.md` is the user's own steps.
+- `playtest-issues.md` is the user's. Triage it into a numbered `todo.md` section. Cite a note by its report id, never a line number.
+- Score the last forecast first, then run the playtest ritual (`references/agents-and-workflow.md`).
+- Build once, before a playtest, and only when the user asks. Check the user's game is not running first.
+
+## Done chime
+- The main session only, once, at the true end of all work: a Stop hook plays `tools/done-chime.ogg` (`KIT_CHIME_FILE`) via `ffplay` (`KIT_STOP_CHIME_PLAYER`) when nothing is running. Never by hand, never from an agent. A cloud session or a machine without the player stays silent.

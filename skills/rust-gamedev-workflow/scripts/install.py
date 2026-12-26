@@ -7,7 +7,7 @@
   (always)         scripts/*  ->  <repo-root>/tools/*   (kitconfig.py, heavy.sh, engine/, hooks/, process/, index/,
                    search/, audit/, blender/, audio/, textures/, progress/)
                    a starter <repo-root>/kit.config.json with what can be read from the workspace (binary, crates, branch)
-                   the kit's ignore lines added to <repo-root>/.gitignore
+                   the kit's ignore lines added to <repo-root>/.gitignore, LF endings for tools/*.sh to .gitattributes
   --samples        also copy references/samples: docs/* -> <repo-root>/docs/*, todo*.md and playtest-issues.md -> the repo root,
                    claude/*.md -> .claude/agents/, references/art-and-taste.template.md -> docs/art-and-taste.md and
                    references/CLAUDE.md.template -> CLAUDE.md.template (adapt it and save it as CLAUDE.md)
@@ -211,6 +211,22 @@ def ignore_lines(repo):
         print("appended %s: %s" % (path, " ".join(missing)))
 
 
+def attribute_lines(repo):
+    """A checkout on Windows with core.autocrlf would give the shell scripts CRLF endings, and bash refuses those."""
+    path = os.path.join(repo, ".gitattributes")
+    line = "tools/**/*.sh text eol=lf"
+    text = ""
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    if line in text.splitlines():
+        return
+    if not DRY:
+        with open(path, "a", encoding="utf-8", newline="\n") as f:
+            f.write(("" if not text or text.endswith("\n") else "\n") + line + "\n")
+    print("appended %s: %s" % (path, line))
+
+
 def main(argv):
     global DRY
     args = argv[1:]
@@ -226,6 +242,7 @@ def main(argv):
     copy_tree(HERE, os.path.join(repo, "tools"), skip={os.path.join(HERE, "install.py")})
     copy_text(json.dumps(detect(repo), indent=2) + "\n", os.path.join(repo, "kit.config.json"))
     ignore_lines(repo)
+    attribute_lines(repo)
     if "--samples" in args:
         s = os.path.join(REFS, "samples")
         copy_tree(os.path.join(s, "docs"), os.path.join(repo, "docs"))
