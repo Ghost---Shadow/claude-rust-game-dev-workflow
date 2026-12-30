@@ -27,14 +27,16 @@ How the user's sessions, agents, todo and playtests fit together. Each rule keep
 
 ## 3. Briefing an agent
 
-An agent's brief opens with the ticket, **in the user's own words**, and adds only what is particular to this run:
+An agent's prompt is **three lines and nothing else**:
 ```
-<the user's words for the ticket, quoted>
-Ticket N in todo.md (boxes ...). <only what is new or different for this run: a changed assumption, a file another agent holds>
+Read docs/agents/common-knowledge-and-mistakes.md
+Read docs/agents/builder-brief.md            (or reviewer-brief.md: the brief of its type)
+Boxes in todo.md: <ids>
 ```
-The **agent-start hook** (`tools/hooks/checklists.py agent-start`, SubagentStart) does the rest: it tells the agent to read, in order, `docs/agents/common-knowledge-and-mistakes.md`, `docs/agents/builder-brief.md` and `docs/agents/<area>/knowledge.md` (the area is the part of the agent's name before the colon, which the PreToolUse hook on Agent noted when it was spawned), and it hands over the "Rules for every agent" section of common-knowledge plus the agent-start and build-and-run checklists. So a brief never lists the docs or repeats the rules. Without the hooks, say "Read the three docs ..., then ticket N" yourself.
+What is particular to the task stands **in the todo box**, committed and pushed before the spawn: the user's own words, the plan's page, `Lane: <name>`, what is settled, numbers, files another agent holds. The spawn hook (`tools/hooks/checklists.py spawn`) **refuses** a longer prompt and says so (`KIT_PROMPT_LINES` 3, `KIT_PROMPT_CHARS` 400; 0 lines for no limit). The **agent-start hook** (`agent-start`, SubagentStart) names the area's `docs/agents/<area>/knowledge.md` as well (the area is the part of the agent's name before the colon, which the PreToolUse hook on Agent noted when it was spawned), and hands over the "Rules for every agent" section of common-knowledge plus the agent-start and build-and-run checklists.
+- **One can talk to it:** builders and reviewers are plain agents, not agents inside a workflow, which take no messages until they end. They run what is long in the background and send a line after each step.
 - **Name:** `<area>: <task>` (for example `ui: settings menu`). The name is how you find it again to send a failure back.
-- **Never retype the shared rules** in the prompt. They live in the three docs (and the rules for every agent are common-knowledge's first section); the prompt carries only the delta. A rule that recurs goes into the docs, not the next prompt.
+- **Never retype the shared rules** in the prompt. They live in the three docs (and the rules for every agent are common-knowledge's first section); what is particular goes into the box. A rule that recurs goes into the docs, not the next prompt.
 - **Never give a clock deadline.** Give a scope. Agents cannot read the clock and a time limit makes them cut corners.
 - The ticket is a box in `todo.md` with its own acceptance line. The agent ticks it only when its check passed.
 - `docs/agents/builder-brief.md` (write it for the project; sample: `references/samples/docs/agents/`): where to work (its own worktree on its own branch), how to check and see its work (`references/engine-workflow.md`), what to write before reporting, the wrap-up checklist.
@@ -56,9 +58,9 @@ The **agent-start hook** (`tools/hooks/checklists.py agent-start`, SubagentStart
 
 `docs/process/checklists/` has one file per moment (samples in `references/samples/docs/process/checklists/`, README the index): week start, session start, spawning an agent, agent start, build and run work, agent wrap-up, cleanup after an agent, before and after screenshot, merge, main rebuild, commit, when the user reports something, session wrap-up, week wrap-up. **Every item is a yes/no question**: yes is the good answer, a no is put right before going on, and a conditional item counts as yes when it doesn't apply. Each line is a rule the user gave; add one each time a mistake is made twice.
 
-`tools/hooks/checklists.py` shows most of them by itself (all only add context, none blocks, any failure is swallowed with exit 0; wire them from `references/samples/claude/settings.hooks.json`):
+`tools/hooks/checklists.py` shows most of them by itself (all only add context, except that the spawn hook refuses a long prompt; any failure is swallowed with exit 0; wire them from `references/samples/claude/settings.hooks.json`):
 - SessionStart: the coordinator's index, then session-start (and week-start on the first working day, `KIT_WORK_DAY`).
-- PreToolUse on Agent: spawn-agent (builders only; it also notes the agent's area). SubagentStart: the three docs to read, the rules for every agent, agent-start, build-and-run.
+- PreToolUse on Agent: refuses a prompt of more than three lines, else spawn-agent (builders only; it also notes the agent's area). SubagentStart: the three docs to read, the rules for every agent, agent-start, build-and-run.
 - PreToolUse on Bash: commit before `git commit`, merge before `git merge`, before-screenshot and after-screenshot before `shot.py` (each at most once per 30 minutes per session). The Bash hook reads its input with `d=$(cat)` and runs under `"shell": "bash"`, because `$(</dev/stdin)` is empty in a Windows hook. Every hook runs through `tools/hooks/py.sh`, which takes `python3` or `python`, whichever works.
 - UserPromptSubmit: user-reports, when the message reads like a report (bug, broken, still, wrong...).
 - SubagentStop (`agent_exit_checklist.py`): holds a builder back once with **agent-wrap-up** (the old agent exit checklist: what you built, proof, leaving, cost), and leaves a marker so the next PostToolUse shows **cleanup-after-agent** to the main session.

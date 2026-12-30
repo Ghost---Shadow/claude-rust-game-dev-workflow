@@ -3,19 +3,20 @@
 #
 #   bash tools/process/lane.sh start NAME --in DIR [--at REV] [--from TARGET]
 #        DIR/wt/NAME (branch NAME, from REV, default the main branch) and DIR/tgt-NAME, seeded with every built crate that isn't
-#        ours from TARGET (default: the fullest DIR/tgt-*). Takes a free core, or refuses when there is none.
-#        Every command in the lane starts with `. DIR/wt/NAME.env &&`: the folder, the target and the core.
-#   bash tools/process/lane.sh hold NAME --in DIR      its agents are stopped: the core is free for another, nothing is deleted
-#   bash tools/process/lane.sh go NAME --in DIR        takes a free core again (also for a worktree that was made by hand)
+#        ours from TARGET (default: the fullest DIR/tgt-*). Takes a free place, or refuses when there is none.
+#        Every command in the lane starts with `. DIR/wt/NAME.env &&`: the folder, the target and the number of threads.
+#   bash tools/process/lane.sh hold NAME --in DIR      its agents are stopped: its place is free for another, nothing is deleted
+#   bash tools/process/lane.sh go NAME --in DIR        takes a free place again (also for a worktree that was made by hand)
+#   bash tools/process/lane.sh env NAME                prints the lane's env file, from any checkout: `. "$(... env NAME)" &&`
 #   bash tools/process/lane.sh done NAME --in DIR
 #        after the merge: takes the worktree, the branch and the target folder away. Refuses while anything is
 #        uncommitted or not in the main branch.
 #   bash tools/process/lane.sh list --in DIR
-#        each lane: its core, commits ahead of and behind the main branch, files changed and not committed, size of its target folder.
+#        each lane: its place, commits ahead of and behind the main branch, files changed and not committed, size of its target folder.
 #
-# One core a lane: as many lanes at work as the machine has
-# cores, each held to its own with taskset, so none slows another. A lane queues for heavy.sh only with itself; the wait for free
-# memory stays. Without taskset the limit holds, the core doesn't.
+# As many lanes at work as the machine has cores, and each may use all of them: a lane that builds takes what those that read or
+# write leave idle; when all build at once, the system shares the cores out. A lane queues for heavy.sh only
+# with itself; the wait for free memory stays.
 # Why seed: a fresh target folder compiles some 150 outside crates again, which is minutes of all cores for every lane. Copying them
 # is seconds and about 1 GB. Ours are left out, so nothing of another branch gets in. Not a hard link: cargo may write in place.
 set -eu
@@ -37,26 +38,30 @@ while [ $# -gt 0 ]; do
     *) NAME=$1; shift ;;
   esac
 done
-[ -n "$DIR" ] && [ -d "$DIR" ] || { sed -n '4,13p' "$0"; exit 2; }
+if [ "$DO" = env ]; then
+  tree=$(git worktree list --porcelain | sed -n 's/^worktree //p' | grep "/wt/$NAME\$" | head -1 || true)
+  [ -n "$NAME" ] && [ -f "$tree.env" ] || fail "no lane $NAME"
+  echo "$tree.env"; exit 0
+fi
+[ -n "$DIR" ] && [ -d "$DIR" ] || { sed -n '4,14p' "$0"; exit 2; }
 DIR=$(cd "$DIR" && pwd)
 
-# Not plain nproc: in a shell that a lane's env file holds to its core, that says 1.
 CORES=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 4)
-core_of() { sed -n 's/^# core //p' "$DIR/wt/$1.env" 2>/dev/null || true; }
+place_of() { sed -n 's/^# place //p' "$DIR/wt/$1.env" 2>/dev/null || true; }
 
-# Writes the lane's env file with the first core that no other lane has.
-take_core() {
+# Writes the lane's env file with the first place that no other lane has.
+take_place() {
   local n=$1 c used=" " f
-  for f in "$DIR"/wt/*.env; do [ -f "$f" ] && [ "$f" != "$DIR/wt/$n.env" ] && used="$used$(sed -n 's/^# core //p' "$f") "; done
+  for f in "$DIR"/wt/*.env; do [ -f "$f" ] && [ "$f" != "$DIR/wt/$n.env" ] && used="$used$(sed -n 's/^# place //p' "$f") "; done
   for ((c = 0; c < CORES; c++)); do case "$used" in *" $c "*) ;; *) break ;; esac; done
   [ "$c" -lt "$CORES" ] || return 1
   cat > "$DIR/wt/$n.env" <<ENV
-# core $c
+# place $c
 cd "$DIR/wt/$n"
-export CARGO_TARGET_DIR="${2:-$DIR/tgt-$n}" CARGO_BUILD_JOBS=1 KIT_TEST_JOBS=1 LP_NUM_THREADS=1 KIT_HEAVY_LOCK="$DIR/wt/$n.lock"
-if command -v taskset >/dev/null 2>&1; then taskset -cp $c \$\$ >/dev/null; fi
+export CARGO_TARGET_DIR="${2:-$DIR/tgt-$n}" CARGO_BUILD_JOBS=$CORES KIT_TEST_JOBS=$CORES LP_NUM_THREADS=$CORES KIT_HEAVY_LOCK="$DIR/wt/$n.lock" LANE_SCRATCH="$DIR/ag-$n" LANE_PORT=$((7890 + c))
 ENV
-  echo "core $c"
+  mkdir -p "$DIR/ag-$n"
+  echo "place $c"
 }
 
 fullest() { for t in "$DIR"/tgt-*; do [ -d "$t/debug/build" ] && echo "$(ls "$t/debug/build" | wc -l) $t"; done | sort -rn | head -1 | cut -d' ' -f2-; }
@@ -69,7 +74,7 @@ case "$DO" in
     [ ! -e "$target" ] || fail "$target is there already"
     [ -n "$FROM" ] || FROM=$(fullest)
     mkdir -p "$DIR/wt"
-    take_core "$NAME" || fail "all $CORES cores have a lane at work: finish or hold one first"
+    take_place "$NAME" || fail "there are $CORES lanes at work: finish or hold one first"
     git worktree add -q -b "$NAME" "$tree" "$AT" || { rm -f "$tree.env"; fail "no worktree"; }
     if [ -n "$FROM" ] && [ -d "$FROM/debug/build" ]; then
       # Our own packages and what they build, with - and with _.
@@ -87,13 +92,13 @@ print("\n".join(sorted("--exclude=debug/build/" + v for n in names for v in {n, 
     echo ". $tree.env &&"
     echo "LANE OK $NAME at $(git -C "$tree" rev-parse --short HEAD)" ;;
   hold)
-    [ -f "$DIR/wt/$NAME.env" ] || fail "$NAME has no core"
-    sed -i.bak 's/^# core .*/# held/' "$DIR/wt/$NAME.env" && rm -f "$DIR/wt/$NAME.env.bak"
+    [ -f "$DIR/wt/$NAME.env" ] || fail "$NAME has no place"
+    sed -i.bak 's/^# place .*/# held/' "$DIR/wt/$NAME.env" && rm -f "$DIR/wt/$NAME.env.bak"
     echo "LANE OK $NAME is held" ;;
   go)
     [ -d "$DIR/wt/$NAME" ] || fail "no $DIR/wt/$NAME"
     was=$(sed -n 's/.*CARGO_TARGET_DIR="\([^"]*\)".*/\1/p' "$DIR/wt/$NAME.env" 2>/dev/null || true)
-    take_core "$NAME" "${FROM:-$was}" || fail "all $CORES cores have a lane at work: finish or hold one first"
+    take_place "$NAME" "${FROM:-$was}" || fail "there are $CORES lanes at work: finish or hold one first"
     echo ". $DIR/wt/$NAME.env &&"
     echo "LANE OK $NAME" ;;
   done)
@@ -112,7 +117,7 @@ print("\n".join(sorted("--exclude=debug/build/" + v for n in names for v in {n, 
     for tree in "$DIR"/wt/*; do
       [ -e "$tree/.git" ] || continue # a lock folder of heavy.sh is no lane
       n=$(basename "$tree")
-      c=$(core_of "$n"); echo "$n: $([ -n "$c" ] && echo "core $c" || echo held), $(git rev-list --count "$MAIN..$n" 2>/dev/null || echo ?) ahead, $(git rev-list --count "$n..$MAIN" 2>/dev/null || echo ?) behind, $(git -C "$tree" status --porcelain | wc -l) uncommitted, $(du -sh "$DIR/tgt-$n" 2>/dev/null | cut -f1 || true)"
+      c=$(place_of "$n"); echo "$n: $([ -n "$c" ] && echo "place $c" || echo held), $(git rev-list --count "$MAIN..$n" 2>/dev/null || echo ?) ahead, $(git rev-list --count "$n..$MAIN" 2>/dev/null || echo ?) behind, $(git -C "$tree" status --porcelain | wc -l) uncommitted, $(du -sh "$DIR/tgt-$n" 2>/dev/null | cut -f1 || true)"
     done ;;
-  *) sed -n '4,13p' "$0"; exit 2 ;;
+  *) sed -n '4,14p' "$0"; exit 2 ;;
 esac

@@ -5,7 +5,8 @@ Registered in .claude/settings.json (references/samples/claude/settings.hooks.js
 
   session          SessionStart: the coordinator's index (docs/process/coordinator/README.md), then session-start, and
                    week-start on the first working day (KIT_WORK_DAY).
-  spawn            PreToolUse on Agent: spawn-agent, when the agent is a builder; notes the agent's area (its name is
+  spawn            PreToolUse on Agent: refuses a builder's or reviewer's prompt that is more than three lines, and says what
+                   they are; else spawn-agent, when the agent is a builder; notes the agent's area (its name is
                    "<area>: <task>") in .claude/hook-state/ for agent-start.
   agent-start      SubagentStart: the three docs to read first (common-knowledge, the builder brief, and the area's
                    knowledge file named from the name the spawn hook noted), the "Rules for every agent" section of
@@ -16,7 +17,7 @@ Registered in .claude/settings.json (references/samples/claude/settings.hooks.js
   cleanup          PostToolUse: cleanup-after-agent once a builder has finished (agent_exit_checklist.py leaves a marker
                    in .claude/hook-state/ when it lets one go); shown to the main session on its next tool call.
 
-Every one only adds context (hookSpecificOutput.additionalContext); none blocks. Any failure prints nothing and the exit
+Every one only adds context (hookSpecificOutput.additionalContext); only spawn can refuse. Any failure prints nothing and the exit
 code is 0: a hook must never get in the way of the work. Add .claude/hook-state/ to .gitignore.
 
 Settings (environment variable, else kit.config.json, else the default; see tools/kitconfig.py):
@@ -25,6 +26,8 @@ Settings (environment variable, else kit.config.json, else the default; see tool
   KIT_NOT_BUILDERS      ','-separated subagent types that build nothing (the runner, the picture-reviewer, Claude's
                         own searchers and planners; add your player and tester agents)
                         default runner,picture-reviewer,Explore,Plan,web-fetch,claude-code-guide,statusline-setup
+  KIT_PROMPT_LINES      the most lines of an agent's prompt; 0 for no limit                      default 3
+  KIT_PROMPT_CHARS      the most characters of it                                             default 400
   KIT_CHECKLISTS_DIR    the checklists, relative to the project root                         default docs/process/checklists
   KIT_COORDINATOR_DIR   the coordinator's notes (README.md is the index shown at session start)   default docs/process/coordinator
 
@@ -59,6 +62,12 @@ COORDINATOR = os.path.join(ROOT, *_get("KIT_COORDINATOR_DIR", "docs/process/coor
 STATE = os.path.join(ROOT, ".claude", "hook-state")
 NOT_BUILDERS = {t.strip() for t in _get("KIT_NOT_BUILDERS", "runner,picture-reviewer,Explore,Plan,web-fetch,claude-code-guide,"
                                                             "statusline-setup").split(",") if t.strip()}
+PROMPT = ("An agent's prompt is three lines and nothing else:\n"
+          "Read docs/agents/common-knowledge-and-mistakes.md\n"
+          "Read docs/agents/builder-brief.md   (or docs/agents/reviewer-brief.md: the brief of its type)\n"
+          "Boxes in todo.md: <ids>\n"
+          "This one has %s. Write what is particular to the task into the todo box (the user's words, the lane, the plan, what is "
+          "settled), what holds for others too into the brief of the type or common-knowledge, commit and push, then spawn again.")
 REPORT_WORDS = re.compile(r"\b(bug|broken|still|doesn'?t|does not|didn'?t|not working|wrong|missing|why (is|are|did|does)|"
                           r"can'?t|cannot|crash\w*|stuck|again)\b", re.I)
 EVERY_SECONDS = 30 * 60
@@ -88,6 +97,15 @@ def common_rules():
 def say(event, text):
     if text:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}))
+
+
+def too_long(prompt):
+    """What is too much about a prompt of an agent, or ''."""
+    lines, most = len([l for l in prompt.splitlines() if l.strip()]), int(_get("KIT_PROMPT_LINES", "3"))
+    chars = int(_get("KIT_PROMPT_CHARS", "400"))
+    if most and (lines > most or len(prompt) > chars):
+        return "%d lines and %d characters (at most %d and %d)" % (lines, len(prompt), most, chars)
+    return ""
 
 
 def throttled(session, key):
@@ -124,10 +142,10 @@ def start_docs(session, agent_type):
     knowledge = ("docs/agents/%s/knowledge.md" % area if area
                  else "docs/agents/<your area>/knowledge.md (your area: your name's part before the colon)")
     return ("Before anything else, read these three, in this order: docs/agents/common-knowledge-and-mistakes.md, "
-            "docs/agents/builder-brief.md, " + knowledge
+            "the brief of your type that your prompt names (docs/agents/builder-brief.md if it names none), " + knowledge
             + (" (it may not exist yet: then you start it at your wrap-up)" if area else "")
             + ". Then grep the area's history.md, if it has one, for the names in your ticket (what was tried before; don't read it through). "
-            "Your brief then gives your ticket, with the user's own words.")
+            "Then your boxes in todo.md, by the ids in your prompt: they hold the user's words and all that is particular to the task.")
 
 
 def main(mode):
@@ -152,6 +170,11 @@ def main(mode):
     elif mode == "spawn":
         tool = data.get("tool_input") or {}
         if in_subagent or str(tool.get("subagent_type") or "") in NOT_BUILDERS:
+            return
+        much = "" if tool.get("subagent_type") == "fork" else too_long(str(tool.get("prompt") or ""))
+        if much:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                     "permissionDecisionReason": PROMPT % much}}))
             return
         # Note the agent's area (its name is "<area>: <task>") so agent-start can name its knowledge file.
         try:

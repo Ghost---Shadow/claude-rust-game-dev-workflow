@@ -300,20 +300,27 @@ The user asked, after review pictures went back a second time, that a third send
 ```markdown
 ---
 name: agent-brief-is-the-delta
-description: "An agent's prompt is only the delta: read common-knowledge, then the area's knowledge.md, then ticket N. Shared rules live in files, never retyped. No clock deadlines. Quote the user's words so the agent does not misread the chat."
+description: "An agent's prompt is three lines: common-knowledge, the brief of its type, the ids of its todo boxes. All else is in files. The spawn hook refuses a longer one."
 metadata:
   type: feedback
 ---
 
 The user's ideal brief: "Read common-knowledge.md, then <agent>-knowledge.md, then pick up ticket #N from todo.md. Feel free to ask me if you have any questions. That's it." They also asked for an onboarding file per agent so only the delta is typed.
 
-**Why:** retyped briefs drop half the rules and drift. Agents also see the user's latest chat message as the run's request: once a joke in chat made a whole run of builders build nothing.
+**Why:** retyped briefs drop half the rules and drift, and what stands only in a prompt is lost to the next agent and to the user. A checklist line alone did not hold (the hook shows it when the prompt is written already), so the hook refuses. Agents also see the user's latest chat message as the run's request: once a joke in chat made a whole run of builders build nothing.
 
 **How to apply:**
-- Prompt = the ticket's boxes with **the user's own words** quoted at the top, the area name (the agent's name is `<area>: <task>`), files to stay out of if another agent holds them, any exception. Nothing else. The agent-start hook (`checklists.py agent-start`) names the three docs to read (common-knowledge, the builder brief, `docs/agents/<area>/knowledge.md`, the area taken from the name) and hands over the "Rules for every agent" section, so the prompt never lists them.
+- The whole prompt:
+  ~~~
+  Read docs/agents/common-knowledge-and-mistakes.md
+  Read docs/agents/builder-brief.md
+  Boxes in todo.md: 12-3
+  ~~~
+  The area is the first part of the agent's name (`<area>: <task>`); the brief of its type sends it to that area's `knowledge.md`, and to its lane, which the box names (`Lane: doors`).
+- **What one would like to add to the prompt goes into the box**, committed and pushed before the spawn: the user's own words, the plan, what is settled, numbers, files to stay out of. Longer than a few lines: a page under `docs/game/` or `docs/design/` that the box links.
 - A rule that recurs goes into `docs/agents/builder-brief.md` or `common-knowledge-and-mistakes.md` (its first section, the rules for every agent), not into the next prompt.
 - Agents find code by grepping `docs/generated/onboarding.md` and `docs/generated/code-index.md` for their words; reading either whole is the last resort.
-- Put a short mandate at the top quoting what the user asked for, and saying what any recent ambiguous message meant. Check the first builder's result before trusting the rest of a run.
+- The box quotes what the user asked for, and says what a recent ambiguous message meant. Check the first builder's result before trusting the rest of a run.
 - **No clock deadlines** ("committed by 17:00 today"): a deadline makes agents skip boxes as "too big for the time left". Brief on what and in what order (cheapest first), never by when.
 - Questions come back to me (report, or SendMessage to main). I ask the user. The agent does not stop to wait: it takes the sensible default and says so.
 - Sweep for done work before dispatching: built-but-unticked boxes are common (dozens in one day). Tell agents to check `git log --grep <id>` first.
@@ -916,7 +923,7 @@ These lines are `docs/process/coordinator/README.md`'s index (keep each under on
 - [Scripting on Windows](scripting-on-windows.md) — CONDITIONAL (Windows): heredocs, CRLF, timeouts on everything, never & a batch
 - [Agent models](agents-model-tiers.md) — Sonnet first, Sonnet again on a send-back, Opus high on the second; Haiku for play/mechanical; pass model
 - [Send-backs](send-backs-and-requeue.md) — re-queue wrong results; 3rd send-back = top model at high effort
-- [Brief is the delta](agent-brief-is-the-delta.md) — the ticket in the user's words; the hook names the three docs; no deadlines
+- [Brief is the delta](agent-brief-is-the-delta.md) — the prompt is three lines: common-knowledge, the type's brief, the box ids; all else in the box
 - [Agent names](agent-names-and-labels.md) — "<area>: <task>"; short workflow labels
 - [Failures to author](failures-back-to-author.md) — SendMessage the author, reuse agents, keep worktrees till verified
 - [Worktrees](worktrees-cleanup.md) — remove once merged; worktrees.py before and after

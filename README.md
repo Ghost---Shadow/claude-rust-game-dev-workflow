@@ -95,6 +95,7 @@ Every setting is read as: environment variable, then `kit.config.json` (key = th
 | `KIT_HEAVY_STALE_MIN`, `KIT_HEAVY_POLL_S`, `KIT_HEAVY_WAIT_ROUNDS` | 2, 15, 0 | see `heavy.sh` |
 | `KIT_MAIN_BRANCH` | `main` | the branch work lands on |
 | `KIT_MAX_WORKTREES`, `KIT_MIN_FREE_GB` | 6, 30 | `worktrees.py` limits |
+| `KIT_PROMPT_LINES`, `KIT_PROMPT_CHARS` | `3`, `400` | the longest prompt the spawn hook lets an agent have (0 lines: no limit) |
 | `KIT_NOT_BUILDERS` | `runner,picture-reviewer,Explore,Plan,web-fetch,claude-code-guide,statusline-setup` | agent types the agent hooks skip |
 | `KIT_CHECKLISTS_DIR`, `KIT_CHECKLIST_FILE` | `docs/process/checklists`, its `agent-wrap-up.md` | checklists |
 | `KIT_COORDINATOR_DIR` | `docs/process/coordinator` | coordinator notes |
