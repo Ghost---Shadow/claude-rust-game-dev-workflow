@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `heavy.sh` is a fair queue: who came first goes first, dead waiters are swept away, `--status` lists who waits, and a waiter says how many are ahead. It looks every 5 seconds instead of 15.
+- `check.sh` no longer runs `cargo check` before clippy, which holds all of it; `--no-clippy` runs `cargo check` alone.
+- `shot.py` takes many views and cameras in one start of a game that can (`PICTURE` lines), and `--pair` counts the pixels that differ.
+- `burndown.py` links its charts relative to the file that shows them.
+- Samples: "Time: the machine is the bottleneck" in common-knowledge; how many builders by what the machine was measured to carry; who runs which tests in a workflow; big boxes in steps that merge.
 - `package.py` starts Wine without `TMPDIR`. With it set, Wine 9 on Ubuntu 24.04 crashed at the start, so the smoke test was never run there.
 
 ## 0.1.0

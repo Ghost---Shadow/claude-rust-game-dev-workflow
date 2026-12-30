@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Purpose: run ONE heavy command at a time machine-wide (release build, full test run, package build, bake); others wait.
 #   tools/heavy.sh <command...>     waits for enough free memory and the lock, runs the command, frees the lock
-#   tools/heavy.sh --status         who holds the lock, whether that process is alive, and the free memory
+#   tools/heavy.sh --status         who holds the lock, whether that process is alive, who waits in which order, and the free memory
 # Memory is waited for BEFORE the lock: a job that holds the lock while it waits for RAM stalls every other job.
 # The fast gate (tools/engine/check.sh), a few named tests and one picture from a built game don't need it.
 #
@@ -9,7 +9,7 @@
 #   KIT_HEAVY_LOCK         lock directory                                   default <OS temp dir>/kit-heavy.lock
 #   KIT_HEAVY_MIN_FREE_MB  free memory to wait for before taking the lock   default 1500
 #   KIT_HEAVY_STALE_MIN    a lock with no holder file (a reboot or a killed shell left it) older than this is taken over   default 2   (minutes)
-#   KIT_HEAVY_POLL_S       seconds between checks                           default 15
+#   KIT_HEAVY_POLL_S       seconds between checks                           default 5
 #   KIT_HEAVY_WAIT_ROUNDS  0 (the default) = wait for memory for as long as it takes; N = after N checks take the lock anyway
 #                          (only for a machine that can never free that much: a job that falls through runs and pages)
 #   KIT_HEAVY_WAIT_S       a waiter gives up after this many seconds behind the lock, naming its holder: exit 75   default 1800 (0 = never)
@@ -18,10 +18,12 @@
 # How it holds together:
 #  - The lock folder holds holder.txt (pid, since, cmd). A waiter takes the lock over only when that pid is gone (crashed,
 #    killed, a reboot), never by the lock's age, so a long build is never run over.
+#  - Who came first goes first: each waiter leaves a ticket (<lock>.queue/<time>-<pid>) and only the oldest living one may take
+#    the lock. Without it a job once waited half an hour while later ones went past it. A ticket of a process that is gone is dropped.
 #  - The free-memory probe: Git Bash/MSYS = MemFree in /proc/meminfo (there it is the available physical memory; no PowerShell
 #    per poll), else the "Available MBytes" performance counter (PowerShell); Linux = MemAvailable in /proc/meminfo; macOS = vm_stat
 #    (free + inactive + speculative pages). If none works, that is said and the memory wait is skipped.
-#  - Waiting says so on stderr every 5 minutes (what it waits for, who holds the lock), so a stuck queue shows.
+#  - Waiting says so on stderr at once and every 5 minutes (how many are ahead, who holds the lock), so a stuck queue shows.
 #  - The whole body is one { } block, read before it runs, so an edit to this file can't change a copy already running.
 {
 
@@ -60,9 +62,10 @@ free_mb() {  # prints available MB, or nothing when it cannot be probed
 }
 
 LOCK="$(cfg KIT_HEAVY_LOCK "$(os_tmp)/kit-heavy.lock")"
+QUEUE="$LOCK.queue"
 MIN_FREE_MB="$(cfg KIT_HEAVY_MIN_FREE_MB 1500)"
 STALE_MIN="$(cfg KIT_HEAVY_STALE_MIN 2)"
-POLL_S="$(cfg KIT_HEAVY_POLL_S 15)"
+POLL_S="$(cfg KIT_HEAVY_POLL_S 5)"
 WAIT_S="$(cfg KIT_HEAVY_WAIT_S 1800)"
 MAX_S="$(cfg KIT_HEAVY_MAX_S 2700)"
 ROUNDS="$(cfg KIT_HEAVY_WAIT_ROUNDS 0)"
@@ -90,8 +93,18 @@ holder_line() {
   fi
 }
 
+# The tickets of living waiters, oldest first; those of the dead are swept away.
+tickets() {
+  local t
+  for t in "$QUEUE"/*; do
+    [ -f "$t" ] || continue
+    if alive "${t##*-}"; then echo "${t##*/}"; else rm -f "$t"; fi
+  done
+}
+
 if [ "$1" = "--status" ]; then
   echo "lock: $(holder_line)"
+  tickets | while read -r t; do echo "waits: pid ${t##*-}: $(head -c 200 "$QUEUE/$t" 2>/dev/null)"; done
   echo "free memory: $(free_mb) MB (jobs wait for $MIN_FREE_MB)"
   exit 0
 fi
@@ -104,7 +117,13 @@ if [ -n "$KIT_HEAVY_HELD" ]; then exec "$@"; fi
 me=$(cat /proc/$$/winpid 2>/dev/null || echo $$)   # the Windows pid under Git Bash, so tasklist can find it
 waited=0; lock_waited=0
 say() { echo "heavy.sh [$me]: $* (waited ${waited}s)" >&2; }
-progress() { [ "$waited" -gt 0 ] && [ $((waited % 300)) -lt "$POLL_S" ] && say "$*"; }
+progress() { [ $((waited % 300)) -lt "$POLL_S" ] && say "$*"; }
+
+mkdir -p "$QUEUE" 2>/dev/null
+ticket="$(date +%s%N 2>/dev/null | tr -cd 0-9)-$me"
+echo "$*" > "$QUEUE/$ticket"
+trap 'rm -f "$QUEUE/$ticket"' EXIT
+trap 'exit 143' TERM INT HUP
 
 while true; do
   # Memory first, for as long as it takes (or ROUNDS checks when a limit is set).
@@ -122,7 +141,10 @@ while true; do
     sleep "$POLL_S"; waited=$((waited + POLL_S))
   done
 
-  if mkdir "$LOCK" 2>/dev/null; then
+  # Nobody with an older ticket: it is our turn, if the lock is free. (No queue folder: whoever is quickest.)
+  first="$(tickets | head -1)"
+  if { [ -z "$first" ] || [ "$first" = "$ticket" ]; } && mkdir "$LOCK" 2>/dev/null; then
+    rm -f "$QUEUE/$ticket"
     printf 'pid=%s\nsince=%s\ncmd=%s\n' "$me" "$(date '+%Y-%m-%d %H:%M:%S')" "$*" > "$LOCK/holder.txt"
     break
   fi
@@ -139,7 +161,7 @@ while true; do
     rmdir "$LOCK" 2>/dev/null
     continue
   fi
-  progress "waiting for the lock: $(holder_line)"
+  progress "$(tickets | grep -n -F -x "$ticket" | cut -d: -f1 | awk '{print $1 - 1}') waiting ahead of this one; lock $(holder_line)"
   if [ "$WAIT_S" -gt 0 ] && [ "$lock_waited" -ge "$WAIT_S" ]; then
     say "GIVING UP after ${WAIT_S}s behind the lock: $(holder_line)"
     exit 75
@@ -147,7 +169,7 @@ while true; do
   lock_waited=$((lock_waited + POLL_S))
   sleep "$POLL_S"; waited=$((waited + POLL_S))
 done
-trap 'rm -f "$LOCK/holder.txt"; rmdir "$LOCK" 2>/dev/null' EXIT
+trap 'rm -f "$LOCK/holder.txt" "$QUEUE/$ticket"; rmdir "$LOCK" 2>/dev/null' EXIT
 if [ "$MAX_S" -gt 0 ] && command -v timeout >/dev/null 2>&1; then
   KIT_HEAVY_HELD="$me" timeout -k 30 "$MAX_S" "$@"
   rc=$?

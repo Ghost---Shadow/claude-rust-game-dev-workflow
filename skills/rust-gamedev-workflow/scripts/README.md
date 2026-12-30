@@ -18,7 +18,7 @@ Needs: Python 3.8+ (`python3` or `python`); bash (Git Bash on Windows) for the `
 |---|---|---|
 | `engine/check.sh` | The fast gate: optional fmt, `cargo check`, clippy with warnings denied, extra targets, sim lint. Ends `CHECK OK` or `CHECK FAILED`. | `bash check.sh [--fmt] [--no-clippy]` |
 | `engine/tests.py` | Tests of the packages the diff touches (or named ones), each with its own time limit; ignored or skipped is NOT CHECKED. | `python tests.py [names] [-p pkg] [--all] [--list]` |
-| `engine/shot.py` | Pictures through the game's headless `shot` command: named views or a camera, an older commit (`--at`), a before/after pair; refuses a blank picture. | `python shot.py --view door`, `--pair main --box 4-2` |
+| `engine/shot.py` | Pictures through the game's headless `shot` command: named views or a camera, an older commit (`--at`), a before/after pair with the count of differing pixels; refuses a blank picture. Name several views in one call: a game that can loads once. | `python shot.py --view door`, `--pair main --box 4-2` |
 | `engine/views.json` | Named views for `shot.py` (an example: write your own). | |
 | `engine/replay.py` | Runs each replay twice and compares state hashes with each other and with the blessed ones. | `python replay.py [files] [--bless]` |
 | `engine/perf.py` | Runs the game's `bench` and compares with a baseline from the same machine and adapter. | `python perf.py [--update] [--repeat 3]` |

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Purpose: the fast gate. Everything that can be known about the code in a minute, before any test runs:
-# format (optional), cargo check, clippy with warnings denied, extra targets (wasm32, windows-gnu, ...),
+# format (optional), clippy with warnings denied (which holds all of cargo check; plain cargo check with --no-clippy), extra targets (wasm32, windows-gnu, ...),
 # simulation lint. Ends with one line: CHECK OK or CHECK FAILED: <reasons>. Exit 0 only for CHECK OK.
 #
 #   bash tools/engine/check.sh [--fmt] [--no-clippy]
@@ -52,12 +52,14 @@ step() {  # step NAME command...
 }
 
 [ "$FMT" = "1" ] && step "fmt" cargo fmt --all --check
-step "cargo check" cargo check --workspace --all-targets --message-format=short
+# Clippy is `cargo check` with more to say, and shares nothing with it: both would compile every crate twice.
 if [ "$CLIPPY" = "0" ]; then
+  step "cargo check" cargo check --workspace --all-targets --message-format=short
   SKIPPED+=("clippy (switched off)")
 elif cargo clippy --version >/dev/null 2>&1; then
   step "clippy -D warnings" cargo clippy --workspace --all-targets --message-format=short -- -D warnings
 else
+  step "cargo check" cargo check --workspace --all-targets --message-format=short
   echo "FAILED  clippy: not installed (rustup component add clippy, or KIT_CHECK_CLIPPY=0)"; FAILED+=("clippy not installed")
 fi
 

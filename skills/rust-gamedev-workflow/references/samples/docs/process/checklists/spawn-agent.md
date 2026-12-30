@@ -1,11 +1,13 @@
 # Spawning an agent (the main session)
 
-- [ ] Will there be **at most 2 builder agents** running with this one (extras paused with TaskStop and resumed with SendMessage; pause a worktree agent only after its first commit, since stopping one with no changes removes its worktree and it resumes in the main checkout)? (The runner and the picture-reviewer are services, not builders.)
+- [ ] Will there be **at most 2 builder agents** running with this one (or as many as the machine was measured to carry, one a core at most, with the 5-minute load under twice the cores before it starts: seven lanes on four cores gave each a quarter of what it asked for) (extras paused with TaskStop and resumed with SendMessage; pause a worktree agent only after its first commit, since stopping one with no changes removes its worktree and it resumes in the main checkout)? (The runner and the picture-reviewer are services, not builders.)
 - [ ] Is the model passed explicitly (`model: sonnet` / `opus`, never left to inherit), by the send-back count: **the first try Sonnet; the second (sent back once) Sonnet again; the third (sent back twice) Opus at high effort**? (No model version number in any rule: the names are configuration.)
 - [ ] Is the name `<area>: <task>`, and short (the UI cuts a name at about 14 characters after the area)?
 - [ ] **Does the brief hold exactly three things and nothing else?** (1) read `docs/agents/common-knowledge-and-mistakes.md`; (2) read `docs/agents/<area>/knowledge.md`; (3) which `todo.md` boxes, by id.
 - [ ] Is everything else written where it belongs **before** spawning, never in the brief? Facts about the task (which object, a measured number, a failure line pasted verbatim, the user's words, a send-back's reading) go **into the todo box**; what holds for the next agent of this kind goes into common-knowledge or the area's knowledge. **Committed and pushed first**: a worktree agent starts from the remote's main and never sees an uncommitted note.
-- [ ] Are both builder slots filled whenever a buildable box is left?
+- [ ] Are the builder slots filled whenever a buildable box is left, the box that others wait for first?
+- [ ] A workflow with a builder and reviewers: do only the builder and the last mend run a package's tests, only the merge the whole suite and the replays, and does each brief leave out what common-knowledge says already? Is a reviewer told what to try and which cameras to take, all in one call?
+- [ ] Does a big box go in steps that merge by themselves, so that main moves every few hours and branches stay small?
 - [ ] Does it say what to build and in what order (cheapest first), with no clock deadline?
 - [ ] Is this not the DCC (Blender) session, if the project has one (which gets no agents)?
 - [ ] Is it worth an agent rather than the `runner`: does it need to write code? (A list of checks, shots and tests goes to the runner.)

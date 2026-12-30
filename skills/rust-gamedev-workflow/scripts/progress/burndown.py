@@ -330,7 +330,7 @@ def section(rows, per_day, eta_todo, eta_all, slope, now_notes, ratio, boxes, no
         START,
         "## Burndown",
         "",
-        "![Burndown](docs/progress/burndown.png)",
+        f"![Burndown]({link(PNG)})",
         "",
         f"**ETA, todo.md: {when(eta_todo)}.** **With todo-later.md: {when(eta_all)}.**",
         "",
@@ -339,7 +339,7 @@ def section(rows, per_day, eta_todo, eta_all, slope, now_notes, ratio, boxes, no
         "boxes built on other days are overtime and aren't counted on). The dashed lines take off that pace and add the new boxes the playtest notes are "
         "expected to bring (below).",
         "",
-        "![Playtest notes per week](docs/progress/playtest-notes.png)",
+        f"![Playtest notes per week]({link(NOTES_PNG)})",
         "",
         f"Playtest notes are **{word}**: {slope:+.0f} a week over the last {SLOPE_WEEKS} weeks of its moving average (the mean of the last {WINDOW} weekly points), about {now_notes:.0f} "
         f"a week now. The newest list made {boxes} boxes from {notes} notes ({ratio:.2f} a note), so that's about "
@@ -349,6 +349,11 @@ def section(rows, per_day, eta_todo, eta_all, slope, now_notes, ratio, boxes, no
         "and `playtest-issues.md`.*",
         END,
     ])
+
+
+def link(picture):
+    """The picture's path as seen from the file that shows it."""
+    return os.path.relpath(picture, os.path.dirname(README)).replace("\\", "/")
 
 
 def embed(text):

@@ -9,5 +9,5 @@
 - [ ] Is the machine as it should be: the heavy lock free (the holder's pid gone), the saves-copy folder erased, no headless game copies or temporary worktrees left?
 - [ ] Are its knowledge and onboarding critique committed, and has anything in them that every agent needs gone into common-knowledge or a checklist?
 - [ ] Did it break a rule? If so, has the rule gone into common-knowledge or the matching checklist so the next one doesn't?
-- [ ] Is the next agent in the queue started into the free slot (two builders at most)?
+- [ ] Is the next agent in the queue started into the free slot (no more than spawn-agent.md allows)?
 - [ ] After a TaskStop: are the script's own children (bash, timeout, cargo, game copies) gone and the memory back?

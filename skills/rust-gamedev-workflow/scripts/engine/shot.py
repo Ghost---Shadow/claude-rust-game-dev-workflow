@@ -4,11 +4,14 @@
     python tools/engine/shot.py --view shop_door                    a named view (views.json, or a name the game knows)
     python tools/engine/shot.py --camera 2,1.7,-3,45,10[,60]        x,y,z,yaw,pitch[,fov]; write --camera=-2,... for a
                                                                     west-of-origin x (or just give it: it is handled)
-    python tools/engine/shot.py shop_door bench lineup-materials    several views at once
+    python tools/engine/shot.py shop_door bench lineup-materials    several views in one start of the game, which
+                                                                    loads once; repeat --view and --camera freely
     python tools/engine/shot.py --view bench --at HEAD~3            the same view as an older commit drew it
     python tools/engine/shot.py --view bench --pair main --box 4-2 [--title "..."]
                                   before (commit `main`) and after (the working tree) for docs/human-review/<date>/
     python tools/engine/shot.py --list                              the named views
+    python tools/engine/shot.py --selftest                          the script's own checks
+--pair also says how many pixels differ, and by how much at most.
 
   --size WxH (KIT_SHOT_SIZE, 1280x720)   --settle N frames (KIT_SHOT_SETTLE, 8)   --state SAVE   --hud   --time T
   --out FILE.png | DIR (default docs/shots/)
@@ -17,6 +20,10 @@ THE CONTRACT the game's binary has to meet. KIT_SHOT_CMD (for example "cargo run
 the cargo root with these arguments appended, and must render headless, write the PNG and exit 0:
 
     --camera x,y,z,yaw,pitch[,fov] | --view NAME   --size WxH   --settle N   --out FILE.png   [--state SAVE] [--hud] [--time T]
+
+It may also take several pictures: each --camera or --view starts one, with its own --out, --state, --hud and --time
+after it, and `PICTURE <seconds> <file>` on stdout for each written. A command without those lines is run once a picture.
+Each picture has to be the same as when it is taken alone.
 
 yaw 0 looks along +z, pitch positive looks down, angles in degrees. --settle N renders N frames before the picture so that
 temporal effects converge. The same arguments on the same commit must give the same picture (fixed seed, fixed clock).
@@ -90,44 +97,130 @@ def blank_reason(path, size):
     return ""
 
 
-def shoot(tree_cargo, env, cmd, spec, out, args):
-    """Runs the shot command once; returns (adapter, seconds, note)."""
-    w, h = args.size
-    full = list(cmd)
-    if spec.get("camera"):
-        full += ["--camera", spec["camera"]]
-    else:
-        full += ["--view", spec["view"]]
-    full += ["--size", "%dx%d" % (w, h), "--settle", str(args.settle), "--out", out]
+def picture_args(spec, out, args):
+    """The words of the shot command for one picture. What follows its --camera or --view is its own."""
+    words = ["--camera", spec["camera"]] if spec.get("camera") else ["--view", spec["view"]]
+    words += ["--out", out]
     state = args.state or spec.get("state")
     if state:
-        full += ["--state", state]
+        words += ["--state", state]
     if args.hud or spec.get("hud"):
-        full.append("--hud")
+        words.append("--hud")
     when = args.time or spec.get("time")
     if when:
-        full += ["--time", str(when)]
-    if os.path.exists(out):
-        os.remove(out)
-    start = time.monotonic()
-    try:
-        r = subprocess.run(full, cwd=tree_cargo, env=env, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=args.timeout)
-    except subprocess.TimeoutExpired:
-        raise ShotError("the shot command ran past %d s (--timeout)" % args.timeout)
-    except OSError as e:
-        raise ShotError("cannot run the shot command %r: %s" % (full[0], e))
-    seconds = round(time.monotonic() - start, 1)
-    if r.returncode != 0:
-        raise ShotError("the shot command exited %d:\n%s" % (r.returncode, (r.stderr or r.stdout)[-2500:]))
-    if not os.path.isfile(out):
-        raise ShotError("the shot command exited 0 but wrote no %s" % out)
-    adapter = next((l[8:].strip() for l in r.stdout.splitlines() if l.startswith("ADAPTER ")), None)
-    reason = blank_reason(out, (w, h))
+        words += ["--time", str(when)]
+    return words
+
+
+def command(cmd, jobs, args):
+    """One start of the shot command for `jobs`, a list of (spec, out)."""
+    full = list(cmd) + ["--size", "%dx%d" % args.size, "--settle", str(args.settle)]
+    for spec, out in jobs:
+        full += picture_args(spec, out, args)
+    return full
+
+
+def seconds_of(stdout):
+    """{path: seconds} from the `PICTURE <seconds> <path>` lines that a shot command says for each file."""
+    found = {}
+    for line in stdout.splitlines():
+        parts = line.split(" ", 2)
+        if len(parts) == 3 and parts[0] == "PICTURE":
+            try:
+                found[parts[2]] = float(parts[1])
+            except ValueError:
+                pass
+    return found
+
+
+def checked(out, args, adapter, seconds):
+    """(adapter, seconds, note) for a written picture, or a ShotError when it is none."""
+    reason = blank_reason(out, args.size)
     if reason:
         os.replace(out, out + ".refused.png")
         raise ShotError("picture refused: %s. Kept as %s.refused.png" % (reason, out))
     return adapter, seconds, "" if reason is not None else "blank check NOT CHECKED (no Pillow)"
+
+
+def shoot(tree_cargo, env, cmd, jobs, args):
+    """Runs the shot command once for all of `jobs`; returns a list with (adapter, seconds, note) or a ShotError each.
+
+    A command that knows only one picture a start (an older commit's, or another game's) says no PICTURE lines; the
+    pictures are then taken one by one."""
+    full = command(cmd, jobs, args)
+    for _, out in jobs:
+        if os.path.exists(out):
+            os.remove(out)
+    start = time.monotonic()
+    limit = args.timeout * len(jobs)
+    try:
+        r = subprocess.run(full, cwd=tree_cargo, env=env, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=limit)
+    except subprocess.TimeoutExpired:
+        raise ShotError("the shot command ran past %d s (--timeout)" % limit)
+    except OSError as e:
+        raise ShotError("cannot run the shot command %r: %s" % (full[0], e))
+    took = seconds_of(r.stdout)
+    if len(jobs) > 1 and r.returncode == 0 and not took:
+        print("This shot command takes one picture a start; taking them one by one.")
+        results = []
+        for job in jobs:
+            try:
+                results += shoot(tree_cargo, env, cmd, [job], args)
+            except ShotError as e:
+                results.append(e)
+        return results
+    adapter = next((l[8:].strip() for l in r.stdout.splitlines() if l.startswith("ADAPTER ")), None)
+    failure = "the shot command exited %d:\n%s" % (r.returncode, (r.stderr or r.stdout)[-2500:])
+    results = []
+    for _, out in jobs:
+        seconds = took.get(out, round(time.monotonic() - start, 1))
+        try:
+            if r.returncode != 0 and out not in took:
+                raise ShotError(failure)
+            if not os.path.isfile(out):
+                raise ShotError("the shot command exited 0 but wrote no %s" % out)
+            results.append(checked(out, args, adapter, seconds))
+        except ShotError as e:
+            results.append(e)
+    return results
+
+
+def differ(a, b):
+    """(pixels that differ, the most that any channel differs by) of two pictures of one size."""
+    from PIL import ImageChops
+    bands = ImageChops.difference(a.convert("RGBA"), b.convert("RGBA")).split()
+    most = bands[0]
+    for band in bands[1:]:
+        most = ImageChops.lighter(most, band)
+    counts = most.histogram()
+    return most.size[0] * most.size[1] - counts[0], max(i for i, n in enumerate(counts) if n)
+
+
+def difference_line(before, after):
+    from PIL import Image
+    with Image.open(before) as a, Image.open(after) as b:
+        if a.size != b.size:
+            return "the pictures differ in size: %dx%d and %dx%d" % (a.size + b.size)
+        count, most = differ(a, b)
+        total = a.size[0] * a.size[1]
+    return "%d of %d pixels differ (%.2f%%), by at most %d of 255" % (count, total, 100.0 * count / total, most)
+
+
+def selftest():
+    from PIL import Image
+    a = Image.new("RGB", (4, 2), (10, 20, 30))
+    b = a.copy()
+    assert differ(a, b) == (0, 0)
+    b.putpixel((0, 0), (10, 27, 30))
+    b.putpixel((3, 1), (7, 20, 31))
+    assert differ(a, b) == (2, 7)
+    assert seconds_of("ADAPTER x\nPICTURE 3.5 /a b.png\nPICTURE no /c.png\n") == {"/a b.png": 3.5}
+    args = argparse.Namespace(size=(96, 54), settle=2, state=None, hud=False, time=None)
+    full = command(["g"], [({"view": "line"}, "a.png"), ({"camera": "1,2,3,0,0", "hud": True, "state": "s"}, "b.png")], args)
+    assert full == ["g", "--size", "96x54", "--settle", "2", "--view", "line", "--out", "a.png",
+                    "--camera", "1,2,3,0,0", "--out", "b.png", "--state", "s", "--hud"], full
+    print("SELFTEST OK")
 
 
 class Tree:
@@ -218,7 +311,10 @@ def pair(args, repo, cmd, wanted):
             tree = Tree(repo, rev)
             try:
                 png = os.path.join(work, side + ".png")
-                adapter, seconds, note = shoot(tree.cargo, tree.env, cmd, spec, png, args)
+                result = shoot(tree.cargo, tree.env, cmd, [(spec, png)], args)[0]
+                if isinstance(result, ShotError):
+                    raise result
+                adapter, seconds, note = result
                 jpg = os.path.join(folder, "%s-%s.jpg" % (box, side))
                 with Image.open(png) as im:
                     im = im.convert("RGB")
@@ -229,6 +325,7 @@ def pair(args, repo, cmd, wanted):
                 info[side] = tree.commit[:9] + (" + uncommitted changes" if tree.dirty else "")
             finally:
                 tree.close()
+        difference = difference_line(os.path.join(work, "before.png"), os.path.join(work, "after.png"))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     page = os.path.join(review, day + ".md")
@@ -236,12 +333,13 @@ def pair(args, repo, cmd, wanted):
     with open(page, "a", encoding="utf-8", newline="\n") as f:
         if new:
             f.write("# Human review: %s\n\nSee [README](README.md) for how this works.\n" % day)
-        f.write("\n## %s\n\n%s\n\n**Changed:** <what changed, one or two lines> (before `%s`, after `%s`, view `%s`)\n\n"
+        f.write("\n## %s\n\n%s\n\n**Changed:** <what changed, one or two lines> (before `%s`, after `%s`, view `%s`; %s)\n\n"
                 "| Before | After |\n|---|---|\n| ![before](%s/%s-before.jpg) | ![after](%s/%s-after.jpg) |\n\n"
                 "*Claude: <look at both at full size, then write what is the same, what differs, what a still cannot show>*\n"
                 % (args.box, args.title or "<the user's words for the box>", info["before"], info["after"], name,
-                   day, box, day, box))
+                   difference, day, box, day, box))
     print("PAIR %s" % os.path.relpath(page, repo))
+    print("DIFF %s" % difference)
     print("Now open both pictures, look at them, and fill the two <...> places in that entry.")
 
 
@@ -283,12 +381,16 @@ def main(argv=None):
     ap.add_argument("--title")
     ap.add_argument("--date")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--timeout", type=int, default=kitconfig.get_int("KIT_SHOT_TIMEOUT_S", 900),
                     help="for one shot, the build included")
     args = ap.parse_args(fix_argv(list(sys.argv[1:] if argv is None else argv)))
     repo = kitconfig.repo_root()
     if args.state:
         args.state = os.path.abspath(args.state)
+    if args.selftest:
+        selftest()
+        return 0
     try:
         if args.list:
             named = load_views(repo)
@@ -312,16 +414,19 @@ def main(argv=None):
                                  else os.path.join(repo, *kitconfig.get("KIT_SHOT_DIR", "docs/shots").split("/")))
         tree, failed = Tree(repo, args.at), 0
         try:
+            jobs = {}  # by file: a view asked for twice is taken once
             for name, spec in wanted:
                 out = os.path.abspath(args.out) if single else os.path.join(
                     folder, safe(name) + ("-" + tree.commit[:9] if args.at else "") + ".png")
                 os.makedirs(os.path.dirname(out), exist_ok=True)
-                try:
-                    adapter, seconds, note = shoot(tree.cargo, tree.env, cmd, spec, out, args)
-                except ShotError as e:
-                    print("SHOT FAILED %s: %s" % (name, e))
+                jobs[out] = (name, spec)
+            results = shoot(tree.cargo, tree.env, cmd, [(spec, out) for out, (_, spec) in jobs.items()], args)
+            for (out, (name, spec)), result in zip(jobs.items(), results):
+                if isinstance(result, ShotError):
+                    print("SHOT FAILED %s: %s" % (name, result))
                     failed += 1
                     continue
+                adapter, seconds, note = result
                 sidecar(out, tree, name, spec, args, adapter, seconds, cmd)
                 print("SHOT %s (%s%s, %s s%s)%s" % (out, tree.commit[:9], " dirty" if tree.dirty else "", seconds,
                                                   ", " + adapter if adapter else "", " " + note if note else ""))

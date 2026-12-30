@@ -14,7 +14,7 @@ The standing rules, for every agent and every brief. A brief doesn't repeat them
 - **Checks, shots and tests have their tools** (`tools/engine/check.sh`, `shot.py`, `tests.py`, `replay.py`); a list of them that only needs running and reporting goes to the `runner` agent. Don't write your own way to build or photograph the game beside them.
 - **Never a window on the user's screen** for a shot or a test: headless only, while the computer is the user's.
 - **Play only on a copy of the saves** (your own save folder, checked first), only for the short check itself. Never write the user's save.
-- **One heavy job at a time** (release build, full test run, bake, bench, package) through `tools/heavy.sh`; wait for the lock, never kill another holder's process or delete its lock while it lives. Hold the lock only for the step itself. **The queue can be long** (it waits for `KIT_HEAVY_MIN_FREE_MB` of free memory before it takes the lock): plan every probe into ONE script run under a single hold (`bash tools/heavy.sh bash <script>`) instead of one `heavy.sh` call per run; start it with `run_in_background` and write code meanwhile; never put a `timeout` under 15 minutes on `heavy.sh` (it kills the waiter silently and leaves a stale lock). It runs whatever the tree holds when its turn comes, so take a "before" from a commit (`shot.py --at <rev>`), not from a tree you are still editing.
+- **One heavy job at a time** (release build, full test run, bake, bench, package) through `tools/heavy.sh`; wait for the lock, never kill another holder's process or delete its lock while it lives. Hold the lock only for the step itself. **The queue can be long** (it waits for `KIT_HEAVY_MIN_FREE_MB` of free memory before it takes the lock): plan every probe into ONE script run under a single hold (`bash tools/heavy.sh bash <script>`) instead of one `heavy.sh` call per run; start it with `run_in_background` and write code meanwhile; never put a `timeout` under 45 minutes on `heavy.sh` (it kills the waiter). It runs whatever the tree holds when its turn comes, so take a "before" from a commit (`shot.py --at <rev>`), not from a tree you are still editing.
 - **Leave the machine as you found it:** no game or server still running, no temporary worktree, no leftover debug switch or cheat on by default.
 - **The simulation stays deterministic** (no wall clock, no thread order, no `HashMap` order, no std float maths in it): a replay that differs between two runs is a bug, and `sim_lint.py` names the usual causes.
 - **The user's hand-finished work** (a clip, pose, model or texture the user finished by hand, or any a commit says they did) is never re-made, re-keyed or copied over ([below](#models-and-animation-blender-or-another-dcc-tool)).
@@ -31,6 +31,20 @@ The standing rules, for every agent and every brief. A brief doesn't repeat them
 - **Say plainly what didn't work and what you didn't check** (a test not seen failing on the old code, a view you couldn't shoot); never report a guess as found.
 - **A broken area goes to its owner** (its agent or transcript) for questioning, not bisected; failures go back to whoever wrote the code.
 - **Checklists:** at your start and wrap-up, go down `docs/process/checklists/agent-start.md`, `build-and-run.md` and `agent-wrap-up.md` (hooks show them too).
+
+## Time: the machine is the bottleneck
+
+*Measured in one project over 23 hours of agents' work on four shared cores: 8 hours went by waiting, 4 on tests, 3 on builds and checks, 2 on pictures. Reading and thinking were a small part.*
+
+- **Run anything over two minutes in the background** and go on with what doesn't need it. A foreground call ends at the tool's limit, and the work is done again.
+- **Never `sleep` in a loop to wait** for a job of your own: a background job tells you when it ends. `heavy.sh` waits for the lock itself and says how many are ahead (`--status`), first come first served.
+- **Named tests while you work,** straight from cargo, without the lock. The packages you touched once, before the last commit. The whole suite and the replays are the coordinator's at the merge, unless you changed the simulation or your brief asks.
+- **A reviewer doesn't run again** what the builder's report shows as run on the same commit. Their time goes into what nobody tried.
+- **One script for all probes** that need a changed source, under one hold of the lock; delete its old log first (an old log was once read as the new one).
+- Two cargo calls on one target folder wait for each other: that isn't a hang. A tree of another commit never builds into your folder.
+- `check.sh` says its result in the **last line** only. Piped through `tail` the exit code is `tail`'s: read the line.
+- **All cameras in one call** of the shot command, small while working, full size for the pairs. Keep the binary from before your change (`cp`) and take the "before" with it. Write the camera beside every picture you cite.
+- **Where the brief and this file differ, the brief wins** (whether to push, who writes the review page). Don't stop over it.
 
 ## Where things live
 *(Fill this in for your project; these are the kinds of entries that saved agents the most time.)*
