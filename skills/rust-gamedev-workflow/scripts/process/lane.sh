@@ -40,7 +40,8 @@ done
 [ -n "$DIR" ] && [ -d "$DIR" ] || { sed -n '4,13p' "$0"; exit 2; }
 DIR=$(cd "$DIR" && pwd)
 
-CORES=$(nproc 2>/dev/null || echo 4)
+# Not plain nproc: in a shell that a lane's env file holds to its core, that says 1.
+CORES=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 4)
 core_of() { sed -n 's/^# core //p' "$DIR/wt/$1.env" 2>/dev/null || true; }
 
 # Writes the lane's env file with the first core that no other lane has.
