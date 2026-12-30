@@ -142,7 +142,7 @@ class Install(unittest.TestCase):
             self.assertEqual(settings["permissions"], mine["permissions"])
             self.assertIn("echo mine", json.dumps(settings["hooks"]["Stop"]))
             self.assertIn("checklists.py session", json.dumps(settings["hooks"]["SessionStart"]))
-            for p in ("tools/engine/shot.py", "tools/hooks/py.sh", ".claude/agents/runner.md",
+            for p in ("tools/engine/shot.py", "tools/hooks/py.sh", ".claude/agents/runner.md", ".claude/workflows/lane.js",
                       "docs/process/checklists/build-and-run.md", "docs/process/coordinator/README.md",
                       "docs/process/coordinator/the-game-is-headless.md", "CLAUDE.md.template"):
                 self.assertTrue(os.path.isfile(os.path.join(root, p)), p)

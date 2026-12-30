@@ -9,7 +9,7 @@
                    a starter <repo-root>/kit.config.json with what can be read from the workspace (binary, crates, branch)
                    the kit's ignore lines added to <repo-root>/.gitignore, LF endings for tools/*.sh to .gitattributes
   --samples        also copy references/samples: docs/* -> <repo-root>/docs/*, todo*.md and playtest-issues.md -> the repo root,
-                   claude/*.md -> .claude/agents/, references/art-and-taste.template.md -> docs/art-and-taste.md and
+                   claude/*.md -> .claude/agents/, workflows/*.js -> .claude/workflows/, references/art-and-taste.template.md -> docs/art-and-taste.md and
                    references/CLAUDE.md.template -> CLAUDE.md.template (adapt it and save it as CLAUDE.md)
   --seeds          split references/coordinator-seeds.md into one file per seed inside <repo-root>/docs/process/coordinator/ and write
                    the index there as README.md (the file the SessionStart hook, tools/hooks/checklists.py session, shows every
@@ -251,6 +251,7 @@ def main(argv):
                 copy(os.path.join(s, f), os.path.join(repo, f))
         copy_tree(os.path.join(s, "claude"), os.path.join(repo, ".claude", "agents"),
                   skip={os.path.join(s, "claude", "settings.hooks.json")})
+        copy_tree(os.path.join(s, "workflows"), os.path.join(repo, ".claude", "workflows"))
         copy(os.path.join(REFS, "art-and-taste.template.md"), os.path.join(repo, "docs", "art-and-taste.md"))
         copy(os.path.join(REFS, "CLAUDE.md.template"), os.path.join(repo, "CLAUDE.md.template"))
     if "--seeds" in args:

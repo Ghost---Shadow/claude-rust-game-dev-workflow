@@ -6,7 +6,8 @@
 - [ ] **Does the brief hold exactly three things and nothing else?** (1) read `docs/agents/common-knowledge-and-mistakes.md`; (2) read `docs/agents/<area>/knowledge.md`; (3) which `todo.md` boxes, by id.
 - [ ] Is everything else written where it belongs **before** spawning, never in the brief? Facts about the task (which object, a measured number, a failure line pasted verbatim, the user's words, a send-back's reading) go **into the todo box**; what holds for the next agent of this kind goes into common-knowledge or the area's knowledge. **Committed and pushed first**: a worktree agent starts from the remote's main and never sees an uncommitted note.
 - [ ] Are the builder slots filled whenever a buildable box is left, the box that others wait for first?
-- [ ] A workflow with a builder and reviewers: do only the builder and the last mend run a package's tests, only the merge the whole suite and the replays, and does each brief leave out what common-knowledge says already? Is a reviewer told what to try and which cameras to take, all in one call?
+- [ ] If workflows are in use: is a box that is ready to build given to the saved workflow `lane` (`.claude/workflows/lane.js`: a builder, one reviewer who plays and looks, one mend; `Workflow({name: "lane", args: {...}})`), with only what is particular to the box in `work`? Another shape (two builders, more reviewers) only with a reason: each more reviewer is another build and another half hour of the machine.
+- [ ] Do only the builder and the mend run a package's tests, and only the merge the whole suite and the replays?
 - [ ] Does a big box go in steps that merge by themselves, so that main moves every few hours and branches stay small?
 - [ ] Does it say what to build and in what order (cheapest first), with no clock deadline?
 - [ ] Is this not the DCC (Blender) session, if the project has one (which gets no agents)?
