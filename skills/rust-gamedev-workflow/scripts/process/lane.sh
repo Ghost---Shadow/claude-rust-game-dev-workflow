@@ -41,7 +41,7 @@ done
 DIR=$(cd "$DIR" && pwd)
 
 CORES=$(nproc 2>/dev/null || echo 4)
-core_of() { sed -n 's/^# core //p' "$DIR/wt/$1.env" 2>/dev/null; }
+core_of() { sed -n 's/^# core //p' "$DIR/wt/$1.env" 2>/dev/null || true; }
 
 # Writes the lane's env file with the first core that no other lane has.
 take_core() {
@@ -109,7 +109,7 @@ print("\n".join(sorted("--exclude=debug/build/" + v for n in names for v in {n, 
     echo "LANE OK $NAME is gone" ;;
   list)
     for tree in "$DIR"/wt/*; do
-      [ -d "$tree" ] || continue
+      [ -e "$tree/.git" ] || continue # a lock folder of heavy.sh is no lane
       n=$(basename "$tree")
       c=$(core_of "$n"); echo "$n: $([ -n "$c" ] && echo "core $c" || echo held), $(git rev-list --count "$MAIN..$n" 2>/dev/null || echo ?) ahead, $(git rev-list --count "$n..$MAIN" 2>/dev/null || echo ?) behind, $(git -C "$tree" status --porcelain | wc -l) uncommitted, $(du -sh "$DIR/tgt-$n" 2>/dev/null | cut -f1 || true)"
     done ;;
