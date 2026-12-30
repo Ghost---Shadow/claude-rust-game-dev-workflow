@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Purpose: a builder's lane in one command: worktree, branch and a target folder that has the outside crates built already.
+# Purpose: a builder's lane in one command: worktree, branch and a target folder that has most of it built already.
 #
 #   bash tools/process/lane.sh start NAME --in DIR [--at REV] [--from TARGET]
-#        DIR/wt/NAME (branch NAME, from REV, default the main branch) and DIR/tgt-NAME, seeded with every built crate that isn't
-#        ours from TARGET (default: the fullest DIR/tgt-*). Takes a free place, or refuses when there is none.
+#        DIR/wt/NAME (branch NAME, from REV, default the main branch) and DIR/tgt-NAME, a copy of TARGET
+#        (default: DIR/tgt-land, else the fullest DIR/tgt-*). Takes a free place, or refuses when there is none.
 #        Every command in the lane starts with `. DIR/wt/NAME.env &&`: the folder, the target and the number of threads.
 #   bash tools/process/lane.sh hold NAME --in DIR      its agents are stopped: its place is free for another, nothing is deleted
 #   bash tools/process/lane.sh go NAME --in DIR        takes a free place again (also for a worktree that was made by hand)
@@ -17,8 +17,10 @@
 # As many lanes at work as the machine has cores, and each may use all of them: a lane that builds takes what those that read or
 # write leave idle; when all build at once, the system shares the cores out. A lane queues for heavy.sh only
 # with itself; the wait for free memory stays.
-# Why seed: a fresh target folder compiles some 150 outside crates again, which is minutes of all cores for every lane. Copying them
-# is seconds and about 1 GB. Ours are left out, so nothing of another branch gets in. Not a hard link: cargo may write in place.
+# Why seed: a fresh target folder compiles some 150 outside crates again, which is minutes of all cores for every lane. Our own
+# crates and their incremental caches come along: the first build in a new folder compiles ours again (its files are newer), but
+# took 152 s with the caches and 227 s without, on a busy machine; after that a line changed is seconds. Best seeded from a lane
+# that is at the main branch (`land`, where merges are checked). Not a hard link: cargo may write in place.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd); TOOLS=$(cd "$HERE/.." && pwd)
 PY=""; for c in python3 python py; do "$c" -c "" >/dev/null 2>&1 && { PY=$c; break; }; done
@@ -64,7 +66,7 @@ ENV
   echo "place $c"
 }
 
-fullest() { for t in "$DIR"/tgt-*; do [ -d "$t/debug/build" ] && echo "$(ls "$t/debug/build" | wc -l) $t"; done | sort -rn | head -1 | cut -d' ' -f2-; }
+fullest() { [ -d "$DIR/tgt-land/debug/build" ] && { echo "$DIR/tgt-land"; return; }; for t in "$DIR"/tgt-*; do [ -d "$t/debug/build" ] && echo "$(ls "$t/debug/build" | wc -l) $t"; done | sort -rn | head -1 | cut -d' ' -f2-; }
 
 case "$DO" in
   start)
@@ -77,14 +79,8 @@ case "$DO" in
     take_place "$NAME" || fail "there are $CORES lanes at work: finish or hold one first"
     git worktree add -q -b "$NAME" "$tree" "$AT" || { rm -f "$tree.env"; fail "no worktree"; }
     if [ -n "$FROM" ] && [ -d "$FROM/debug/build" ]; then
-      # Our own packages and what they build, with - and with _.
-      leave=$(cargo metadata --format-version 1 --no-deps | "$PY" -c '
-import json, sys
-names = {n for p in json.load(sys.stdin)["packages"] for n in [p["name"]] + [t["name"] for t in p["targets"]]}
-print("\n".join(sorted("--exclude=debug/build/" + v for n in names for v in {n, n.replace("-", "_"), n.replace("_", "-")})))')
       mkdir -p "$target"
-      # shellcheck disable=SC2086
-      (cd "$FROM" && tar cf - $leave $(ls -d CACHEDIR.TAG .rustc_info.json 2>/dev/null) debug/build) | tar xf - -C "$target"
+      cp -a "$FROM/." "$target/"
       echo "seeded from $FROM: $(ls "$target/debug/build" | wc -l) crates"
     else
       echo "nothing to seed from: the first build compiles everything"
