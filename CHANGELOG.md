@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `heavy.sh` is a fair queue: who came first goes first, dead waiters are swept away, `--status` lists who waits, and a waiter says how many are ahead. It looks every 5 seconds instead of 15.
+- New `process/lane.sh`: a builder's worktree, branch and a target folder seeded with the outside crates (a first check in under a minute instead of many), and a clean-up that refuses while work would be lost.
 - `check.sh` no longer runs `cargo check` before clippy, which holds all of it; `--no-clippy` runs `cargo check` alone.
 - `shot.py` takes many views and cameras in one start of a game that can (`PICTURE` lines), and `--pair` counts the pixels that differ.
 - `burndown.py` links its charts relative to the file that shows them.

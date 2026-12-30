@@ -5,7 +5,7 @@
 - [ ] Have you **read each of its pictures yourself** before they go into the human review, and sent wrong ones back to it (the second try on the same model, the third on the top model at high effort)?
 - [ ] Are its commits on main and pushed (`git log`)?
 - [ ] Are its uncommitted files (pictures, notes) committed by you with exact paths, or deleted if stray?
-- [ ] Is its worktree removed (`git worktree remove --force`, `git branch -d`), once its HEAD is in main and nothing is uncommitted?
+- [ ] Is its worktree removed (`bash tools/process/lane.sh done NAME --in DIR`, which refuses while anything would be lost; or `git worktree remove --force`, `git branch -d`), once its HEAD is in main and nothing is uncommitted?
 - [ ] Is the machine as it should be: the heavy lock free (the holder's pid gone), the saves-copy folder erased, no headless game copies or temporary worktrees left?
 - [ ] Are its knowledge and onboarding critique committed, and has anything in them that every agent needs gone into common-knowledge or a checklist?
 - [ ] Did it break a rule? If so, has the rule gone into common-knowledge or the matching checklist so the next one doesn't?

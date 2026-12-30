@@ -24,5 +24,6 @@
 - [ ] Have you checked the box isn't already fixed, all of these, over all history? `git log --grep` on the box id and on its section; `git log -i --grep` on the object's name; the report ids in `docs/human-review/`; the report ids in the code (`git grep`: fixes cite the report they answer); `todo.md` for the box's subject (a later section may hold the same bug, fixed). A miss isn't proof: read the box's earlier notes.
 - [ ] Is the machine able to carry it (the heavy lock's waiters, free memory and disk for one more `target/`)?
 - [ ] **Is the box itself fit to hand out?** The user's words quoted and the main session's guess marked "unverified"; each report in it with its own status; duplicates linked; every file it lists exists; a picture it cites says how it was taken; a play check names its route and preconditions; and whether it needs an unmerged branch.
+- [ ] Is its lane made with `bash tools/process/lane.sh start NAME --in DIR`, so that its first build doesn't compile every outside crate again?
 - [ ] Does `python tools/process/worktrees.py` pass (`KIT_MAX_WORKTREES`, `KIT_MIN_FREE_GB`)?
 - [ ] A player or tester agent (one that plays the game through a bot interface): did the user ask for it?
