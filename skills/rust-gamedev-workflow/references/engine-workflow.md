@@ -46,6 +46,15 @@ NOT CHECKED; say so in those words.
   two checkouts of the same crate share fingerprints by their paths inside the workspace, so one checkout's binary can be
   taken for the other's. Share it only when builders take turns, and never to build "another commit for comparison":
   `shot.py --at` keeps its own folder for that reason. Say which commit a binary was built from.
+- **`[profile.dev] debug = "line-tables-only"`** is worth trying first: in one game a changed line was a binary in 3 s
+  instead of 10, and target folders shrank. Keep incremental builds on.
+- **A disk cache for what a start bakes** (textures, probe maps, occlusion): on a software renderer it cut the processor
+  time of a second picture to about a tenth. For developers only, never in a player's window. The name of an entry hashes
+  every input, the engine's own sources included; a damaged or short entry counts as missing; an environment variable turns
+  it off, and `perf.py` runs without it if you set that in its environment. Test that a changed input gives a new entry.
+- **Slow tests:** profile before cutting any (`valgrind --tool=callgrind` works where `perf` is missing). In one game the
+  whole suite's processor time halved with no case dropped: catalogues were rebuilt for each test, and near-checks measured
+  everything. Compare old and new binaries in the same minute, because a busy machine doubles processor time too.
 - **sccache** is optional. It mostly saves rebuilding dependencies in new worktrees; it does not cache incremental builds
   or linking. Add it only after timing shows the gain.
 - **`cargo clean` rules.** Not as a fix for a confusing error before you have read the error. Allowed: low disk (clean the

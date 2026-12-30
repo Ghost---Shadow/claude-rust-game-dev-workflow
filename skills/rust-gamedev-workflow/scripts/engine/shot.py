@@ -13,6 +13,23 @@
     python tools/engine/shot.py --selftest                          the script's own checks
 --pair also says how many pixels differ, and by how much at most.
 
+A SCREEN, a prompt, full hands, a made-up state (for a game whose shot command takes --do): --do FILE (- is standard
+input) drives the game before the picture. A line is a call of the game's own test or MCP tools, and `picture NAME` lines
+take pictures on the way (NAME.png beside the last one). A refused line stops the run with its number. Alone, --do shows the
+player's own view with the interface; after --view or --camera, that. --save FILE writes a save that --state takes. Give the
+game a few console commands for what takes long to reach (open a page, fill the hands, a half-built thing).
+
+    1.  printf 'console computer orders\n' | python tools/engine/shot.py --do - --out /tmp/pics/orders.png
+    2.  walk.do:  console money 20000 / picture shop / press_key key=esc / go_to place=door / use
+        python tools/engine/shot.py --do walk.do --out /tmp/pics        shop.png and walk.png
+    3.  python tools/engine/shot.py --do walk.do --save half.sav --out /tmp/pics
+    4.  python tools/engine/shot.py --state half.sav --view door --view hall        both pictures of half.sav
+    5.  python tools/engine/shot.py --view door --state half.sav --view hall        door of half.sav, hall of a new game
+
+--state, --hud and --time before the first --view, --camera, --do or name hold for all pictures; after one, for that
+one only. --do and --save belong to one picture. A views.json entry may have "do": a file (from the repository's root)
+or a list of lines.
+
   --size WxH (KIT_SHOT_SIZE, 1280x720)   --settle N frames (KIT_SHOT_SETTLE, 8)   --state SAVE   --hud   --time T
   --out FILE.png | DIR (default docs/shots/)
 
@@ -35,6 +52,7 @@ Beside each picture a FILE.json records the commit, whether the tree was dirty, 
 Needs: Python 3.8+, git, Pillow (for the blank check and the pairs), the game's shot command.
 """
 import argparse
+import atexit
 import datetime
 import json
 import os
@@ -97,18 +115,24 @@ def blank_reason(path, size):
     return ""
 
 
-def picture_args(spec, out, args):
-    """The words of the shot command for one picture. What follows its --camera or --view is its own."""
-    words = ["--camera", spec["camera"]] if spec.get("camera") else ["--view", spec["view"]]
+def picture_args(spec, out):
+    """The words of the shot command for one picture. What follows its --camera, --view or --do is its own."""
+    words = []
+    if spec.get("camera"):
+        words += ["--camera", spec["camera"]]
+    elif spec.get("view"):
+        words += ["--view", spec["view"]]
+    if spec.get("do"):
+        words += ["--do", spec["do"]]
     words += ["--out", out]
-    state = args.state or spec.get("state")
-    if state:
-        words += ["--state", state]
-    if args.hud or spec.get("hud"):
+    if spec.get("state"):
+        words += ["--state", spec["state"]]
+    if spec.get("hud"):
         words.append("--hud")
-    when = args.time or spec.get("time")
-    if when:
-        words += ["--time", str(when)]
+    if spec.get("time"):
+        words += ["--time", str(spec["time"])]
+    if spec.get("save"):
+        words += ["--save", spec["save"]]
     return words
 
 
@@ -116,7 +140,7 @@ def command(cmd, jobs, args):
     """One start of the shot command for `jobs`, a list of (spec, out)."""
     full = list(cmd) + ["--size", "%dx%d" % args.size, "--settle", str(args.settle)]
     for spec, out in jobs:
-        full += picture_args(spec, out, args)
+        full += picture_args(spec, out)
     return full
 
 
@@ -142,7 +166,7 @@ def checked(out, args, adapter, seconds):
     return adapter, seconds, "" if reason is not None else "blank check NOT CHECKED (no Pillow)"
 
 
-def shoot(tree_cargo, env, cmd, jobs, args):
+def shoot(tree_cargo, env, cmd, jobs, args, extras=None):
     """Runs the shot command once for all of `jobs`; returns a list with (adapter, seconds, note) or a ShotError each.
 
     A command that knows only one picture a start (an older commit's, or another game's) says no PICTURE lines; the
@@ -166,7 +190,7 @@ def shoot(tree_cargo, env, cmd, jobs, args):
         results = []
         for job in jobs:
             try:
-                results += shoot(tree_cargo, env, cmd, [job], args)
+                results += shoot(tree_cargo, env, cmd, [job], args, extras)
             except ShotError as e:
                 results.append(e)
         return results
@@ -183,6 +207,13 @@ def shoot(tree_cargo, env, cmd, jobs, args):
             results.append(checked(out, args, adapter, seconds))
         except ShotError as e:
             results.append(e)
+    # The pictures of `picture NAME` lines, which only the command knows of.
+    for out in took:
+        if extras is not None and out not in [job[1] for job in jobs]:
+            try:
+                extras.append((out, checked(out, args, adapter, took[out])))
+            except ShotError as e:
+                extras.append((out, e))
     return results
 
 
@@ -216,7 +247,13 @@ def selftest():
     b.putpixel((3, 1), (7, 20, 31))
     assert differ(a, b) == (2, 7)
     assert seconds_of("ADAPTER x\nPICTURE 3.5 /a b.png\nPICTURE no /c.png\n") == {"/a b.png": 3.5}
-    args = argparse.Namespace(size=(96, 54), settle=2, state=None, hud=False, time=None)
+    args = argparse.Namespace(size=(96, 54), settle=2)
+    rest, shared, asked = split_pictures(["--state", "a", "--do", "w.do", "--save", "s", "--view=line", "--do", "x",
+                                          "--out", "o", "--camera", "-1,2,3,0,0", "--hud", "hall", "--size", "96x54"])
+    assert rest == ["--out", "o", "--size", "96x54"] and shared == {"state": os.path.abspath("a")}, (rest, shared)
+    assert asked == [{"do": "w.do", "save": os.path.abspath("s")}, {"view": "line", "do": "x", "named": True},
+                     {"camera": "-1,2,3,0,0", "hud": True}, {"view": "hall", "named": True}], asked
+    assert picture_args({"do": "w.do", "state": "s"}, "a.png") == ["--do", "w.do", "--out", "a.png", "--state", "s"]
     full = command(["g"], [({"view": "line"}, "a.png"), ({"camera": "1,2,3,0,0", "hud": True, "state": "s"}, "b.png")], args)
     assert full == ["g", "--size", "96x54", "--settle", "2", "--view", "line", "--out", "a.png",
                     "--camera", "1,2,3,0,0", "--out", "b.png", "--state", "s", "--hud"], full
@@ -262,8 +299,8 @@ class Tree:
 
 def sidecar(out, tree, name, spec, args, adapter, seconds, cmd):
     data = {"picture": os.path.basename(out), "view": name, "camera": spec.get("camera"), "commit": tree.commit,
-            "dirty": tree.dirty, "state": args.state or spec.get("state"), "size": "%dx%d" % args.size,
-            "settle": args.settle, "time": args.time or spec.get("time"), "hud": bool(args.hud or spec.get("hud")),
+            "dirty": tree.dirty, "state": spec.get("state"), "size": "%dx%d" % args.size,
+            "settle": args.settle, "time": spec.get("time"), "hud": bool(spec.get("hud")), "do": spec.get("do"),
             "adapter": adapter, "seconds": seconds, "command": cmd,
             "taken": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
     with open(os.path.splitext(out)[0] + ".json", "w", encoding="utf-8") as f:
@@ -274,17 +311,89 @@ def safe(name):
     return "".join(c if c.isalnum() or c in "-_." else "_" for c in name).strip("._") or "view"
 
 
-def specs(args, repo):
+# Options of the script as a whole, each with one value.
+GLOBAL = ("--size", "--settle", "--out", "--at", "--pair", "--box", "--title", "--date", "--timeout")
+
+
+def split_pictures(argv):
+    """(the script's own words, what holds for all pictures, what each picture says), in the order given."""
+    rest, shared, asked = [], {}, []
+    words = []
+    for word in argv:
+        words += word.split("=", 1) if word.startswith("--") and "=" in word else [word]
+    words.reverse()
+    open_to_do = False  # whether a --do still belongs to the last view or camera
+    while words:
+        word = words.pop()
+
+        def value():
+            if not words:
+                raise ShotError(word + " wants a value")
+            return words.pop()
+
+        own = asked[-1] if asked else shared
+        if word in ("--view", "--camera") or not word.startswith("-"):
+            if word == "--camera":
+                asked.append({"camera": value()})
+            else:
+                asked.append({"view": value() if word == "--view" else word, "named": True})
+            open_to_do = True
+        elif word == "--do":
+            if not (asked and open_to_do):
+                asked.append({})
+            asked[-1]["do"] = value()
+            open_to_do = False
+        elif word == "--save":
+            if not (asked and asked[-1].get("do")):
+                raise ShotError("--save FILE goes after a --do")
+            own["save"] = os.path.abspath(value())
+        elif word == "--state":
+            own["state"] = os.path.abspath(value())
+        elif word == "--time":
+            own["time"] = value()
+        elif word == "--hud":
+            own["hud"] = True
+        else:
+            rest.append(word)
+            if word in GLOBAL:
+                rest.append(value())
+                open_to_do = open_to_do and word != "--out"
+    return rest, shared, asked
+
+
+def do_file(given, base, scratch):
+    """The file of a picture's "do": a path, `-` for standard input, or a list of lines. (name, absolute path)."""
+    if isinstance(given, list) or given == "-":
+        handle, path = tempfile.mkstemp(suffix=".do", prefix="lines-", dir=scratch)
+        with os.fdopen(handle, "w", encoding="utf-8") as f:
+            f.write(sys.stdin.read() if given == "-" else "\n".join(given) + "\n")
+        return "stdin" if given == "-" else "lines", path
+    return os.path.splitext(os.path.basename(given))[0], os.path.join(base, given)
+
+
+def specs(shared, asked, repo, scratch):
     named = load_views(repo)
     wanted = []
-    for camera in args.camera:
-        wanted.append(("camera_" + safe(camera.replace(",", "_")), {"camera": camera}))
-    for name in args.views + args.view:
-        spec = dict(named.get(name, {}))
-        if not spec.get("camera"):
-            spec.setdefault("view", name)
-        if spec.get("state") and not os.path.isabs(spec["state"]):
-            spec["state"] = os.path.join(repo, spec["state"])
+    for own in asked:
+        spec, base = {}, os.getcwd()
+        if own.get("named"):
+            name = own["view"]
+            spec = dict(named.get(name, {}))
+            if not spec.get("camera"):
+                spec.setdefault("view", name)
+            if spec.get("state"):
+                spec["state"] = os.path.join(repo, spec["state"])
+            if spec.get("do") and not own.get("do"):
+                base = repo
+        elif own.get("camera"):
+            name = "camera_" + safe(own["camera"].replace(",", "_"))
+        else:
+            name = None
+        spec.update(shared)
+        spec.update((k, v) for k, v in own.items() if k not in ("view", "named"))
+        if spec.get("do"):
+            stem, spec["do"] = do_file(spec["do"], base, scratch)
+            name = name or stem
         wanted.append((name, spec))
     return wanted
 
@@ -343,19 +452,6 @@ def pair(args, repo, cmd, wanted):
     print("Now open both pictures, look at them, and fill the two <...> places in that entry.")
 
 
-def fix_argv(argv):
-    """`--camera -3,1,2,0,0` starts with '-', which argparse would read as an option."""
-    out, i = [], 0
-    while i < len(argv):
-        if argv[i] == "--camera" and i + 1 < len(argv):
-            out.append("--camera=" + argv[i + 1])
-            i += 2
-        else:
-            out.append(argv[i])
-            i += 1
-    return out
-
-
 def size_of(text):
     try:
         w, h = text.lower().split("x")
@@ -366,15 +462,9 @@ def size_of(text):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("views", nargs="*")
-    ap.add_argument("--view", action="append", default=[])
-    ap.add_argument("--camera", action="append", default=[])
     ap.add_argument("--size", type=size_of, default=size_of(kitconfig.get("KIT_SHOT_SIZE", "1280x720")))
     ap.add_argument("--settle", type=int, default=kitconfig.get_int("KIT_SHOT_SETTLE", 8))
     ap.add_argument("--out")
-    ap.add_argument("--state")
-    ap.add_argument("--hud", action="store_true")
-    ap.add_argument("--time")
     ap.add_argument("--at")
     ap.add_argument("--pair", metavar="REV_BEFORE")
     ap.add_argument("--box")
@@ -384,10 +474,13 @@ def main(argv=None):
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--timeout", type=int, default=kitconfig.get_int("KIT_SHOT_TIMEOUT_S", 900),
                     help="for one shot, the build included")
-    args = ap.parse_args(fix_argv(list(sys.argv[1:] if argv is None else argv)))
+    try:
+        rest, shared, asked = split_pictures(list(sys.argv[1:] if argv is None else argv))
+    except ShotError as e:
+        print("SHOT FAILED: %s" % e)
+        return 1
+    args = ap.parse_args(rest)
     repo = kitconfig.repo_root()
-    if args.state:
-        args.state = os.path.abspath(args.state)
     if args.selftest:
         selftest()
         return 0
@@ -398,9 +491,11 @@ def main(argv=None):
                 print("%-28s %s" % (name, named[name].get("camera") or "view " + named[name].get("view", name)))
             print("%d views in %s" % (len(named), os.path.relpath(views_path(repo), repo)))
             return 0
-        wanted = specs(args, repo)
+        scratch = tempfile.mkdtemp(prefix="kit-do-")
+        atexit.register(shutil.rmtree, scratch, True)
+        wanted = specs(shared, asked, repo, scratch)
         if not wanted:
-            ap.error("say what to look at: --view NAME, --camera x,y,z,yaw,pitch, or view names")
+            ap.error("say what to look at: --view NAME, --camera x,y,z,yaw,pitch, --do FILE, or view names")
         cmd = kitconfig.get_cmd("KIT_SHOT_CMD")
         if not cmd:
             raise ShotError('KIT_SHOT_CMD is unset (kit.config.json), for example "cargo run --release -p game -- shot"')
@@ -420,8 +515,11 @@ def main(argv=None):
                     folder, safe(name) + ("-" + tree.commit[:9] if args.at else "") + ".png")
                 os.makedirs(os.path.dirname(out), exist_ok=True)
                 jobs[out] = (name, spec)
-            results = shoot(tree.cargo, tree.env, cmd, [(spec, out) for out, (_, spec) in jobs.items()], args)
-            for (out, (name, spec)), result in zip(jobs.items(), results):
+            extras = []
+            results = shoot(tree.cargo, tree.env, cmd, [(spec, out) for out, (_, spec) in jobs.items()], args, extras)
+            done = list(zip(jobs.items(), results))
+            done += [((out, (os.path.splitext(os.path.basename(out))[0], {})), result) for out, result in extras]
+            for (out, (name, spec)), result in done:
                 if isinstance(result, ShotError):
                     print("SHOT FAILED %s: %s" % (name, result))
                     failed += 1
