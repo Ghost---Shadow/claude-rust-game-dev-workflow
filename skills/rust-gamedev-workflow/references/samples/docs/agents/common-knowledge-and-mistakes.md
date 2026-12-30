@@ -90,6 +90,7 @@ The standing rules, for every agent and every brief. A brief doesn't repeat them
 
 ### Tests
 
+- **Break code on purpose only in a committed tree,** so that `git diff` is exactly the breakage. Taking over a stopped tree: read its diff first.
 - **Say which commit your results are of.** A test run or a picture of the main checkout says nothing about your branch.
 - Check the box isn't built already before you start (grep the code for its report ids and the object's name): say so and stop if it is.
 - **A box that came back:** read the old test first; it usually shows how the bug slipped past (it read a flag, not the renderers; the nearest point, not the thing).

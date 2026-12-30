@@ -292,6 +292,7 @@ The user asked, after review pictures went back a second time, that a third send
 - Count send-backs per piece of work (a shot, a fix, a model, a clip). The first and second redo stay on the model doing it.
 - The third redo goes to an agent with `model: "opus"`, `effort: "high"`, with every earlier attempt and why each was wrong in its brief. This holds for my own redos: a third redo of something I do myself goes to an Opus-high agent.
 - A wrong result (a failing check, a picture that shows the fix did not take, a test that went red) is re-queued to its author straight away. Never write "noted" and move on.
+- A finding that comes back is written as a rule from the second time on (over every step, place or case, with a test), not as the one picture it was seen in: mended for one picture, it comes back in another.
 - If Opus high fails too, the box goes to the user with what every round found.
 ```
 
