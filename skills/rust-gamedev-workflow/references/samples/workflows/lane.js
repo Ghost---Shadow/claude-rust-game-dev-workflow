@@ -14,7 +14,7 @@ const run = `. ${dir}/wt/${lane}.env &&` // from lane.sh: the worktree, the targ
 const effort = model === 'sonnet' ? undefined : 'high'
 const read = `Read docs/agents/common-knowledge-and-mistakes.md ("Time" first), docs/agents/builder-brief.md, docs/agents/${area}/knowledge.md, and ${ids} in todo.md with what it links. For anything seen or read by the player also docs/art-and-taste.md.`
 const place = `Work only in the git worktree ${dir}/wt/${lane} (branch ${lane}); start every shell command with "${run}" (it goes there and holds you to your lane's one core). Stop only processes you started, by their id, and never end your turn while one of them runs.`
-const commits = `Scratch files go to ${dir}/ag-${lane}/. Commit in small steps, exact paths, don't push.`
+const commits = `Scratch files go to ${dir}/ag-${lane}/. Commit in small steps, exact paths, don't push. Brief files may grow while you work: before your last commit read them again, and name in the report what was added and whether it is built.`
 const views = cameras.length ? `Pictures from these cameras, all in one call: ${cameras.join('; ')}, and others where they show more.` : 'Pictures of what changed, all cameras in one call.'
 const BUILT = { type: 'object', required: ['how', 'head', 'checks', 'pictures', 'open'], properties: {
   how: { type: 'string', description: 'what was built and how, short' }, head: { type: 'string', description: 'commit' },
