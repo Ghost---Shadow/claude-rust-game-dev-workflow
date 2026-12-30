@@ -5,6 +5,7 @@
 #        DIR/wt/NAME (branch NAME, from REV, default the main branch) and DIR/tgt-NAME, a copy of TARGET
 #        (default: DIR/tgt-land, else the fullest DIR/tgt-*). Takes a free place, or refuses when there is none.
 #        Every command in the lane starts with `. DIR/wt/NAME.env &&`: the folder, the target and the number of threads.
+#        DIR/ag-NAME ($LANE_SCRATCH) is its scratch folder; before/ in it has TARGET's binaries, for "before" pictures.
 #   bash tools/process/lane.sh hold NAME --in DIR      its agents are stopped: its place is free for another, nothing is deleted
 #   bash tools/process/lane.sh go NAME --in DIR        takes a free place again (also for a worktree that was made by hand)
 #   bash tools/process/lane.sh env NAME                prints the lane's env file, from any checkout: `. "$(... env NAME)" &&`
@@ -45,7 +46,7 @@ if [ "$DO" = env ]; then
   [ -n "$NAME" ] && [ -f "$tree.env" ] || fail "no lane $NAME"
   echo "$tree.env"; exit 0
 fi
-[ -n "$DIR" ] && [ -d "$DIR" ] || { sed -n '4,14p' "$0"; exit 2; }
+[ -n "$DIR" ] && [ -d "$DIR" ] || { sed -n '4,15p' "$0"; exit 2; }
 DIR=$(cd "$DIR" && pwd)
 
 CORES=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 4)
@@ -81,6 +82,8 @@ case "$DO" in
     if [ -n "$FROM" ] && [ -d "$FROM/debug/build" ]; then
       mkdir -p "$target"
       cp -a "$FROM/." "$target/"
+      mkdir -p "$DIR/ag-$NAME/before" # the game as it was, for "before" pictures: no build of an old commit
+      find "$target/debug" -maxdepth 1 -type f -perm -u+x -exec cp -p {} "$DIR/ag-$NAME/before/" \;
       echo "seeded from $FROM: $(ls "$target/debug/build" | wc -l) crates"
     else
       echo "nothing to seed from: the first build compiles everything"
@@ -115,5 +118,5 @@ case "$DO" in
       n=$(basename "$tree")
       c=$(place_of "$n"); echo "$n: $([ -n "$c" ] && echo "place $c" || echo held), $(git rev-list --count "$MAIN..$n" 2>/dev/null || echo ?) ahead, $(git rev-list --count "$n..$MAIN" 2>/dev/null || echo ?) behind, $(git -C "$tree" status --porcelain | wc -l) uncommitted, $(du -sh "$DIR/tgt-$n" 2>/dev/null | cut -f1 || true)"
     done ;;
-  *) sed -n '4,14p' "$0"; exit 2 ;;
+  *) sed -n '4,15p' "$0"; exit 2 ;;
 esac
