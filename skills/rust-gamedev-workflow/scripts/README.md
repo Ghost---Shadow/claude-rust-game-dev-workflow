@@ -42,7 +42,7 @@ Needs: Python 3.8+ (`python3` or `python`); bash (Git Bash on Windows) for the `
 
 | Path | What it does | Run |
 |---|---|---|
-| `process/lane.sh` | A builder's lane: `start` makes worktree, branch and a target folder with the outside crates built already (seconds instead of minutes); `done` takes them away once merged; `list` shows each. | `bash lane.sh start NAME --in DIR` |
+| `process/lane.sh` | A builder's lane: `start` makes worktree, branch and a target folder with the outside crates built already (seconds instead of minutes), and gives it a core of its own or refuses; `hold` and `go` give the core back and take one; `done` takes them away once merged; `list` shows each. | `bash lane.sh start NAME --in DIR` |
 | `process/worktrees.py` | Lists agent worktrees; `--clean` removes merged, clean ones; exits 1 past the limits. | `python worktrees.py [--clean --keep id]` |
 | `process/commit_on_main.sh` | Commit and push exact paths on the main branch under the heavy lock. | `bash commit_on_main.sh "message" path...` |
 | `process/move_done.py` | Week wrap-up: ticked work moves to the week's archive file; open boxes get their ids. Dry run by default. | `python move_done.py [--apply]` |

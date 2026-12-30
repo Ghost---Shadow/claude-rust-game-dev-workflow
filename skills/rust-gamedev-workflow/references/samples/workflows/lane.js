@@ -10,10 +10,10 @@ export const meta = {
 // before: every earlier attempt and why it was wrong (then model is the top one, with high effort).
 const { lane, dir, area, ids, ticket, work, look = '', cameras = [], port = 7890, model = 'sonnet', before = '' } = args
 let built = args.built || null
-const run = `cd ${dir}/wt/${lane} && export CARGO_TARGET_DIR=${dir}/tgt-${lane} CARGO_BUILD_JOBS=2 &&`
+const run = `. ${dir}/wt/${lane}.env &&` // from lane.sh: the worktree, the target folder and the lane's one core
 const effort = model === 'sonnet' ? undefined : 'high'
 const read = `Read docs/agents/common-knowledge-and-mistakes.md ("Time" first), docs/agents/builder-brief.md, docs/agents/${area}/knowledge.md, and ${ids} in todo.md with what it links. For anything seen or read by the player also docs/art-and-taste.md.`
-const place = `Work only in the git worktree ${dir}/wt/${lane} (branch ${lane}); start every shell command with "${run}". Stop only processes you started, by their id, and never end your turn while one of them runs.`
+const place = `Work only in the git worktree ${dir}/wt/${lane} (branch ${lane}); start every shell command with "${run}" (it goes there and holds you to your lane's one core). Stop only processes you started, by their id, and never end your turn while one of them runs.`
 const commits = `Scratch files go to ${dir}/ag-${lane}/. Commit in small steps, exact paths, don't push.`
 const views = cameras.length ? `Pictures from these cameras, all in one call: ${cameras.join('; ')}, and others where they show more.` : 'Pictures of what changed, all cameras in one call.'
 const BUILT = { type: 'object', required: ['how', 'head', 'checks', 'pictures', 'open'], properties: {
