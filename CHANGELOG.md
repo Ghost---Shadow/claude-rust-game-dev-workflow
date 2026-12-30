@@ -4,6 +4,7 @@
 
 - `heavy.sh` is a fair queue: who came first goes first, dead waiters are swept away, `--status` lists who waits, and a waiter says how many are ahead. It looks every 5 seconds instead of 15.
 - **An agent's prompt is three lines:** common-knowledge, the brief of its type, the ids of its todo boxes. The spawn hook refuses a longer one (`KIT_PROMPT_LINES`, `KIT_PROMPT_CHARS`); what is particular to the task stands in the box. New sample `docs/agents/reviewer-brief.md`; the builder's brief has "Your lane" and "Talk".
+- The exit hook finds an agent's lane by its own commands, so it hands over the remade index there too, and lets a reviewer go without the builder's list.
 - Builders and reviewers are plain agents that take messages, not agents inside a workflow.
 - New `process/lane.sh`: a builder's worktree, branch and a target folder copied from the last merged lane, incremental caches included, and a clean-up that refuses while work would be lost. Every lane may use all cores, and one more lane than cores is refused. `lane.sh env NAME` finds a lane's env file from anywhere. A lane keeps the game as it was at its start (`$LANE_SCRATCH/before/`), so a "before" picture needs no build of an old commit.
 - `check.sh` no longer runs `cargo check` before clippy, which holds all of it; `--no-clippy` runs `cargo check` alone.

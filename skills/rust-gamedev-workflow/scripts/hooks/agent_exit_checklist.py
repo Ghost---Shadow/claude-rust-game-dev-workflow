@@ -8,7 +8,8 @@ Claude Code passes the hook's input as JSON on stdin; `stop_hook_active` is true
 a Stop hook, so the second try goes through (no loop). Printing {"decision": "block", "reason": ...} keeps the agent going with
 the reason as its next instruction. When it lets a builder go it leaves a marker in .claude/hook-state/, so that
 `checklists.py cleanup` shows the main session the cleanup-after-agent list on its next tool call.
-In a worktree it also remakes the generated indexes there and hands the agent their diff (give the hook a 600 s timeout).
+In a worktree or a lane (tools/process/lane.sh) it also remakes the generated indexes there and hands the agent their diff (give
+the hook a 600 s timeout). A reviewer, whose prompt names docs/agents/reviewer-brief.md, is let go at once: it changes no file.
 Any failure lets the agent finish: a hook must never trap one.
 
 Settings (environment variable, else kit.config.json, else the default; see tools/kitconfig.py):
@@ -54,10 +55,33 @@ Answer each question in your report: yes, or no and why (a conditional one count
 GENERATED = ["docs/generated/onboarding.md", "docs/generated/code-index.md", "docs/generated/asset-index.md"]
 
 
-def worktree_of(root, data):
-    """The agent's own worktree (.claude/worktrees/agent-<id>), or its cwd if that is one; None for the main checkout, which is never touched."""
+def transcript_of(data):
+    """The text of the agent's own transcript, or ''."""
     agent = re.sub(r"\W", "", str(data.get("agent_id") or ""))
-    for path in ([os.path.join(root, ".claude", "worktrees", "agent-" + agent)] if agent else []) + [str(data.get("cwd") or "")]:
+    session = str(data.get("transcript_path") or "")
+    beside = os.path.join(os.path.splitext(session)[0], "subagents", "agent-%s.jsonl" % agent) if agent and session else ""
+    for path in (str(data.get("agent_transcript_path") or ""), beside):
+        if path and os.path.isfile(path):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                return f.read()
+    return ""
+
+
+def is_reviewer(transcript):
+    """Whether the agent's prompt, the first line of its transcript, sent it to the reviewer's brief."""
+    return "reviewer-brief.md" in transcript.split("\n", 1)[0]
+
+
+def lane_of(transcript):
+    """The lane it worked in: the DIR/wt/NAME that most of its own commands began with (`. DIR/wt/NAME.env` or `cd DIR/wt/NAME`), or ''."""
+    seen = re.findall(r'"command": ?"(?:\. |cd )(?:\\")?(/[^\s"\\;&]*/wt/[\w-]+)', transcript)
+    return max(set(seen), key=seen.count) if seen else ""
+
+
+def worktree_of(root, data, transcript=""):
+    """The agent's own worktree (.claude/worktrees/agent-<id>), its lane, or its cwd if that is one; None for the main checkout, which is never touched."""
+    agent = re.sub(r"\W", "", str(data.get("agent_id") or ""))
+    for path in ([os.path.join(root, ".claude", "worktrees", "agent-" + agent)] if agent else []) + [lane_of(transcript), str(data.get("cwd") or "")]:
         if path and os.path.isdir(path) and os.path.normcase(os.path.abspath(path)) != os.path.normcase(os.path.abspath(root)) \
                 and os.path.exists(os.path.join(path, ".git")):
             return path
@@ -112,6 +136,12 @@ def main():
         except OSError:
             pass
         return 0
+    try:
+        transcript = transcript_of(data)
+    except OSError:
+        transcript = ""
+    if is_reviewer(transcript):
+        return 0
     checklist = GENERIC_CHECKLIST
     try:
         path = os.path.join(root, _get("KIT_CHECKLIST_FILE", os.path.join("docs", "process", "checklists", "agent-wrap-up.md")))
@@ -125,7 +155,7 @@ def main():
     reason = ("Before you report back, go through the checklist below and do what's missing. Then write your WHOLE final "
               "report again in your next message, in full (the coordinator sees only your last message, never one before "
               "this), followed by each question answered yes, or no and why.\n\n" + checklist)
-    tree = worktree_of(root, data)
+    tree = worktree_of(root, data, transcript)
     if tree:
         reason += "\n\n" + remake_indexes(tree)
     print(json.dumps({"decision": "block", "reason": reason}))

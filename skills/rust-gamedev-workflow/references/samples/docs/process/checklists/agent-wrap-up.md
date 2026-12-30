@@ -24,7 +24,7 @@ A hook (`tools/hooks/agent_exit_checklist.py`, on SubagentStop) shows this list 
 
 ## Leaving
 
-- [ ] Have you committed only your own paths, nothing from the never-commit list, and pushed?
+- [ ] Have you committed only your own paths, nothing from the never-commit list? (In a lane the coordinator pushes, not you.)
 - [ ] Is no game or server of yours still running, the saves-copy folder erased, the heavy lock released and every temporary worktree removed?
 - [ ] **The generated indexes remade?** The hook runs `python tools/index/generate-onboarding.py` in your worktree and hands you the diff: are the changed index files committed (never `todo-status.md`), and is the diff in your report? Is each missing purpose line it names fixed?
 - [ ] **Your onboarding critique written?** Is `docs/onboarding-critiques/<you>-<date>.md` there: where the brief, onboarding or the tools cost you time (or one line saying nothing did)?

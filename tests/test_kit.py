@@ -220,6 +220,21 @@ class Installed(unittest.TestCase):
         self.assertEqual((second.returncode, second.stdout.strip()), (0, ""))
         self.assertIn("Cleanup after an agent", self.context("cleanup", {"session_id": "s1"}))
 
+    def test_a_reviewer_leaves_without_the_builders_list(self):
+        path = os.path.join(self.root, "agent-r1.jsonl")
+        for brief, held in (("builder-brief.md", True), ("reviewer-brief.md", False)):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(json.dumps({"message": "Read docs/agents/%s" % brief}) + "\n" + json.dumps({"message": "reviewer-brief.md"}))
+            stop = {"session_id": "s9", "agent_id": "r1", "agent_type": "claude", "agent_transcript_path": path}
+            r = self.tool("hooks/agent_exit_checklist.py", stdin=json.dumps(stop))
+            self.assertEqual("block" in r.stdout, held, brief)
+
+    def test_an_agents_prompt_is_three_lines(self):
+        spawn = lambda lines: self.tool("hooks/checklists.py", "spawn", stdin=json.dumps({"session_id": "s8", "tool_input": {
+            "subagent_type": "claude", "description": "core: a task", "prompt": "\n".join(["Read this"] * lines)}})).stdout
+        self.assertIn('"deny"', spawn(4))
+        self.assertNotIn('"deny"', spawn(3))
+
     def test_hooks_swallow_every_failure(self):
         for mode in ("session", "spawn", "agent-start", "bash", "prompt", "cleanup", "no-such-mode"):
             r = self.tool("hooks/checklists.py", mode, stdin="not json {")
